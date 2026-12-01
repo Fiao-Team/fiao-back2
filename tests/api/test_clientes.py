@@ -277,6 +277,32 @@ def test_listado_saldo_deudor_y_baja_bloqueada_por_deuda(client, db):
     assert r_baja.status_code == 400
     assert r_baja.json()["detail"] == "El cliente tiene deuda pendiente"
 
+    # Con deuda no se pueden cambiar el ciclo ni las tasas (el listado dejaría cuotas sin cobrar)
+    edicion = _payload_cliente(dni="75551111", email="deuda@ej.pe", limite_credito="500.00")
+    del edicion["username"]
+    del edicion["password"]
+    cambios = {
+        "dia_corte": 15,
+        "hora_corte": "20:00:00",
+        "dia_pago": 28,
+        "tasa_compensatoria": "40.0000000",
+        "tasa_moratoria": "6.0000000",
+    }
+    r_ciclo = client.put(f"/clientes/{cliente_id}", json={**edicion, **cambios}, headers=h)
+    assert r_ciclo.status_code == 400
+    assert set(cambios) <= set(r_ciclo.json()["errores"])
+
+    # Sí se pueden cambiar los datos de contacto y el límite, y el correo se conserva
+    r_ok = client.put(
+        f"/clientes/{cliente_id}",
+        json={**edicion, "telefono": "912345678", "limite_credito": "550.00"},
+        headers=h,
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["telefono"] == "912345678"
+    assert r_ok.json()["email"] == "deuda@ej.pe"
+    assert r_ok.json()["dia_corte"] == 20
+
 
 def test_aislamiento_entre_tiendas_y_baja_sin_deuda(client, db):
     crear_tienda(db, "dueno_ais_1", "Tienda Ais 1", "20202020205")
