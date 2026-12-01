@@ -685,8 +685,34 @@ def actualizar_cliente(
         if otro_email is not None:
             errores["email"] = "El correo electrónico ya está registrado."
 
-    if dto.moneda != cliente.moneda and saldo_deudor_cliente(db, cliente.cliente_id, hoy) > 0:
-        errores["moneda"] = "No se puede cambiar la moneda mientras el cliente tenga deuda pendiente."
+    cap_comp = dto.capitalizacion_comp if dto.tipo_tasa_comp == TipoTasa.NOMINAL else None
+    cap_mora = dto.capitalizacion_mora if dto.tipo_tasa_mora == TipoTasa.NOMINAL else None
+
+    if saldo_deudor_cliente(db, cliente.cliente_id, hoy) > 0:
+        # Con deuda, el ciclo y las tasas quedan fijos: el listado busca las cuotas
+        # cuyo vencimiento coincide con la fecha de pago del corte, y cobra el atraso
+        # con las tasas del cliente. Si cambiaran, alguna cuota podría no cobrarse.
+        if dto.moneda != cliente.moneda:
+            errores["moneda"] = "No se puede cambiar la moneda mientras el cliente tenga deuda pendiente."
+        fijos_con_deuda = {
+            "dia_corte": (dto.dia_corte, cliente.dia_corte),
+            "hora_corte": (dto.hora_corte.replace(second=0, microsecond=0),
+                           cliente.hora_corte.replace(second=0, microsecond=0)),
+            "dia_pago": (dto.dia_pago, cliente.dia_pago),
+            "tasa_compensatoria": (
+                (dto.tipo_tasa_comp, dto.tasa_compensatoria, dto.periodo_tasa_comp, cap_comp),
+                (cliente.tipo_tasa_comp, cliente.tasa_compensatoria, cliente.periodo_tasa_comp,
+                 cliente.capitalizacion_comp),
+            ),
+            "tasa_moratoria": (
+                (dto.tipo_tasa_mora, dto.tasa_moratoria, dto.periodo_tasa_mora, cap_mora),
+                (cliente.tipo_tasa_mora, cliente.tasa_moratoria, cliente.periodo_tasa_mora,
+                 cliente.capitalizacion_mora),
+            ),
+        }
+        for campo, (nuevo, actual) in fijos_con_deuda.items():
+            if nuevo != actual:
+                errores[campo] = "No se puede cambiar mientras el cliente tenga deuda pendiente."
 
     _validar_tasas_y_calcular_tea(
         db,
@@ -725,9 +751,6 @@ def actualizar_cliente(
         "dia_corte": cliente.dia_corte,
         "dia_pago": cliente.dia_pago,
     }
-
-    cap_comp = dto.capitalizacion_comp if dto.tipo_tasa_comp == TipoTasa.NOMINAL else None
-    cap_mora = dto.capitalizacion_mora if dto.tipo_tasa_mora == TipoTasa.NOMINAL else None
 
     cliente.dni = dni
     cliente.nombres_apellidos = dto.nombres_apellidos.strip()
