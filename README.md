@@ -26,8 +26,8 @@ Los comandos de esta guía son para **PowerShell** (Windows).
 ## 2. Bajar el código
 
 ```powershell
-git clone https://github.com/Fiao-Team/fiao-backend.git
-cd fiao-backend
+git clone https://github.com/Fiao-Team/fiao-back2.git
+cd fiao-back2
 git checkout develop
 ```
 
@@ -185,7 +185,7 @@ y sus pruebas en `tests/api/test_tiendas.py`.
 
 | Mensaje | Solución |
 |---|---|
-| `Field required ... database_url` | No tienes `.env` o está en otra carpeta. Hazlo en la raíz de `fiao-backend` (paso 4). |
+| `Field required ... database_url` | No tienes `.env` o está en otra carpeta. Hazlo en la raíz de `fiao-back2` (paso 4). |
 | `password authentication failed for user "postgres"` | La contraseña en `DATABASE_URL` no es la de tu PostgreSQL. |
 | `database "fiao" does not exist` | Crea la base `fiao` en pgAdmin (paso 5). |
 | `Falta ADMIN_PASSWORD_INICIAL en el archivo .env` | Agrega esa línea al `.env` (mínimo 8 caracteres) y vuelve a correr `alembic upgrade head`. |
