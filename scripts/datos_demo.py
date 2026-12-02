@@ -3,7 +3,7 @@
 Crea la tienda Bodega Don Pepe, su dueño, los clientes de los Juegos 1, 2 y 3
 y los productos de los mockups. Si algo ya existe, no lo duplica.
 
-Uso (desde fiao-backend):
+Uso (desde fiao-back2):
     .\\.venv\\Scripts\\python.exe -m scripts.datos_demo
     .\\.venv\\Scripts\\python.exe -m scripts.datos_demo --fecha-simulada 2026-09-15
     .\\.venv\\Scripts\\python.exe -m scripts.datos_demo --sin-fecha-simulada
@@ -27,10 +27,12 @@ from app.config.db import SessionLocal
 from app.config.seguridad import hash_password
 from app.entidades.acceso import Tienda, Usuario
 from app.entidades.catalogo import Cliente, Producto
-from app.entidades.configuracion import ParametrosSistema
 from app.entidades.enums import (
     CapitalizacionDias, FormaVentaProducto, Moneda, PeriodoDias, Rol, TipoTasa,
 )
+from app.excepciones.errores import ErrorNegocio
+from app.servicios.reloj_sistema import RelojSistema
+from app.servicios.sistema import cambiar_fecha_simulada
 
 FIN, MESES, AMBAS = (
     FormaVentaProducto.FIN_DE_MES, FormaVentaProducto.EN_MESES, FormaVentaProducto.AMBAS,
@@ -160,15 +162,21 @@ def cargar(fecha_simulada: date | None, quitar_fecha: bool) -> None:
                 ))
                 print(f"  + producto {nombre}")
 
-        if fecha_simulada or quitar_fecha:
-            parametros = db.scalar(select(ParametrosSistema).limit(1))
-            if parametros is None:  # la migración 0002 la crea; por si acaso
-                parametros = ParametrosSistema(parametro_id=1)
-                db.add(parametros)
-            parametros.fecha_simulada = None if quitar_fecha else fecha_simulada
-            print(f"  * fecha simulada: {parametros.fecha_simulada or 'ninguna (fecha real)'}")
-
         db.commit()
+
+        if fecha_simulada or quitar_fecha:
+            # Igual que la pantalla "Fecha del sistema".
+            admin = db.scalar(select(Usuario).where(Usuario.rol == Rol.ADMIN_SISTEMA).limit(1))
+            try:
+                r = cambiar_fecha_simulada(
+                    db, admin.usuario_id if admin else None, RelojSistema(db),
+                    None if quitar_fecha else fecha_simulada,
+                )
+            except ErrorNegocio as e:
+                print(f"  ! {e.mensaje}")
+            else:
+                print(f"  * fecha simulada: {r.fecha_simulada or 'ninguna (fecha real)'}")
+                print(f"  * listados generados: {r.listados_generados}")
     print("Listo.")
 
 

@@ -13,6 +13,8 @@ Estructura por capas (como el backend de Spring de Arqui Web):
     calculo/        módulo financiero puro (pseudocódigo 4.1)
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -23,17 +25,30 @@ from app.controladores.acceso import router as acceso_router
 from app.controladores.clientes import router as clientes_router
 from app.controladores.negocio import router as negocio_router
 from app.controladores.productos import router as productos_router
+from app.controladores.sistema import router as sistema_router
 from app.controladores.tiendas import router as tiendas_router
 from app.controladores.ventas import router as ventas_router
 from app.excepciones.errores import ErrorNegocio
+from app.servicios.corte_automatico import iniciar_corte_automatico
 
-app = FastAPI(title="Fiao API", version="0.1.0")
+
+@asynccontextmanager
+async def ciclo_de_vida(_: FastAPI):
+    """Enciende el corte automático al arrancar y lo apaga al cerrar."""
+    tarea = iniciar_corte_automatico() if get_settings().corte_automatico else None
+    yield
+    if tarea is not None:
+        tarea.shutdown(wait=False)
+
+
+app = FastAPI(title="Fiao API", version="0.1.0", lifespan=ciclo_de_vida)
 app.include_router(acceso_router)
 app.include_router(tiendas_router)
 app.include_router(negocio_router)
 app.include_router(productos_router)
 app.include_router(clientes_router)
 app.include_router(ventas_router)
+app.include_router(sistema_router)
 
 # Permite que el frontend (Angular) llame a esta API desde el navegador.
 app.add_middleware(

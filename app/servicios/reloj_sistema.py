@@ -44,10 +44,14 @@ class RelojSistema:
         """Fecha simulada activa, o None si se usa la fecha real."""
         return self._db.scalar(select(ParametrosSistema.fecha_simulada).limit(1))
 
+    def ahora_real(self) -> datetime:
+        """Hora real de Lima, sin la fecha simulada."""
+        return self._hora_real().astimezone(self._zona).replace(tzinfo=None)
+
     def ahora(self) -> datetime:
         """Fecha y hora del negocio, en hora de Lima y sin zona horaria
         (así se guardan los timestamp en la base de datos)."""
-        real = self._hora_real().astimezone(self._zona).replace(tzinfo=None)
+        real = self.ahora_real()
         simulada = self.fecha_simulada()
         if simulada is None:
             return real
