@@ -23,6 +23,7 @@ import app.entidades.todas  # noqa: F401  (carga las 13 tablas antes de la prime
 from app.config.configuracion import get_settings
 from app.controladores.acceso import router as acceso_router
 from app.controladores.clientes import router as clientes_router
+from app.controladores.listados import router as listados_router
 from app.controladores.negocio import router as negocio_router
 from app.controladores.productos import router as productos_router
 from app.controladores.sistema import router as sistema_router
@@ -48,6 +49,7 @@ app.include_router(negocio_router)
 app.include_router(productos_router)
 app.include_router(clientes_router)
 app.include_router(ventas_router)
+app.include_router(listados_router)
 app.include_router(sistema_router)
 
 # Permite que el frontend (Angular) llame a esta API desde el navegador.

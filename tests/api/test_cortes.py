@@ -72,7 +72,7 @@ def test_juego2_listado_del_corte_20_09(db, carlos_con_compras):
         date(2026, 9, 5), D("180.00"), 21, D("3.14"), D("183.14"))
     assert compra.transaccion_id is not None and compra.plan_id is None
     assert (cuota.fecha, cuota.descripcion, cuota.dias, cuota.total) == (
-        date(2026, 9, 26), "Cuota 1 de 2", 30, D("110.40"))
+        date(2026, 9, 26), "Cuota 1 de 2 · Licuadora Oster", 30, D("110.40"))
     assert cuota.monto + cuota.interes == cuota.total  # Ak + Ik = Rk
     assert cuota.plan_id is not None and cuota.transaccion_id is None
 
@@ -91,7 +91,7 @@ def test_juego2_compra_posterior_al_corte_va_al_siguiente_listado(db, carlos_con
     assert listado.fecha_pago_pactada == date(2026, 10, 26)
     assert [i.total for i in listado.items] == [D("61.70"), D("110.39")]
     assert listado.items[0].dias == 34
-    assert listado.items[1].descripcion == "Cuota 2 de 2"
+    assert listado.items[1].descripcion == "Cuota 2 de 2 · Licuadora Oster"
     assert listado.subtotal == D("172.09")
 
 
@@ -127,7 +127,7 @@ def test_juego1_rosa_fin_de_mes_y_cuotas_en_listados_distintos(client, db, tiend
 
     octubre = generar_listado(db, rosa, date(2026, 10, 20))
     assert octubre.fecha_pago_pactada == date(2026, 10, 26)
-    assert [i.descripcion for i in octubre.items] == ["Cuota 1 de 3"]
+    assert [i.descripcion for i in octubre.items] == ["Cuota 1 de 3 · Licuadora Oster"]
     assert octubre.subtotal == D("73.71")
 
 

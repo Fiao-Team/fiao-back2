@@ -148,10 +148,6 @@ Para reproducir los juegos del informe, fija la **fecha simulada** del sistema:
 | `.\.venv\Scripts\python.exe -m pytest` | Todo | Sí |
 
 - Las pruebas de `tests/api` usan una base aparte llamada **`fiao_test`**, que se crea sola. Tu base `fiao` no se toca.
-- El **Juego 3** está marcado como `pendiente_profesor` (depende de que el profesor confirme el conteo de días reales). Para correr todo sin él:
-  ```powershell
-  .\.venv\Scripts\python.exe -m pytest -m "not pendiente_profesor"
-  ```
 
 ---
 

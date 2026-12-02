@@ -25,11 +25,16 @@ DIAS_CUOTA = 30
 LARGO_DESCRIPCION = 100
 
 
-def _descripcion_compra(t: Transaccion) -> str:
-    nombres = ", ".join(d.producto.nombre for d in t.detalles) or f"Compra #{t.transaccion_id}"
-    if len(nombres) > LARGO_DESCRIPCION:
-        nombres = nombres[: LARGO_DESCRIPCION - 3] + "..."
-    return nombres
+def _cortar(texto: str) -> str:
+    return texto if len(texto) <= LARGO_DESCRIPCION else texto[: LARGO_DESCRIPCION - 3] + "..."
+
+
+def _productos(t: Transaccion) -> str:
+    return ", ".join(d.producto.nombre for d in t.detalles) or f"Compra #{t.transaccion_id}"
+
+
+def _descripcion_cuota(c: PlanPago) -> str:
+    return _cortar(f"Cuota {c.numero_cuota} de {c.transaccion.num_cuotas} · {_productos(c.transaccion)}")
 
 
 def generar_listado(db: Session, cliente: Cliente, fecha_corte: date) -> ListadoPago | None:
@@ -72,7 +77,7 @@ def generar_listado(db: Session, cliente: Cliente, fecha_corte: date) -> Listado
         DetalleListadoPago(
             transaccion_id=t.transaccion_id,
             fecha=t.fecha_hora_compra.date(),
-            descripcion=_descripcion_compra(t),
+            descripcion=_cortar(_productos(t)),
             monto=t.monto_capital,
             dias=t.dias_financiamiento_gracia,
             interes=t.monto_total - t.monto_capital,
@@ -83,7 +88,7 @@ def generar_listado(db: Session, cliente: Cliente, fecha_corte: date) -> Listado
         DetalleListadoPago(
             plan_id=c.plan_id,
             fecha=c.fecha_vencimiento,
-            descripcion=f"Cuota {c.numero_cuota} de {c.transaccion.num_cuotas}",
+            descripcion=_descripcion_cuota(c),
             monto=c.amortizacion,
             dias=DIAS_CUOTA,
             interes=c.interes_compensatorio,

@@ -1,19 +1,11 @@
 """Juego 3 - Luis Ramos: dólares, pago al mes siguiente del corte y mes de 31 días.
 
-PENDIENTE: depende de que el profesor confirme que los días entre fechas son
-días calendario reales. Todavía NO está en el informe. Si el profesor decide
-otra cosa, este juego se corrige o se elimina (buscar la etiqueta
-`pendiente_profesor`). Para correr las pruebas sin él:
-    pytest -m "not pendiente_profesor"
-
 Condiciones: US$, límite 300.00, 2 % efectiva mensual, moratoria 5 % efectiva
 anual, corte 25 (23:59), pago 10. Compra el 20/10/2026; paga el 13/11/2026.
 """
 
 from datetime import date, datetime, time
 from decimal import Decimal as D
-
-import pytest
 
 from app.calculo.ciclo import fecha_pago_del_ciclo
 from app.calculo.cobro import (
@@ -28,7 +20,6 @@ from app.calculo.redondeo import a_porcentaje
 from app.calculo.tasas import normalizar_tea, tep
 from app.entidades.enums import PeriodoDias, TipoTasa
 
-pytestmark = pytest.mark.pendiente_profesor
 
 TEA = normalizar_tea(TipoTasa.EFECTIVA, D("2"), PeriodoDias.MENSUAL)
 TEA_MORA = normalizar_tea(TipoTasa.EFECTIVA, D("5"), PeriodoDias.ANUAL)
