@@ -1,8 +1,4 @@
-"""Corte: GenerarListado (pseudocódigo 4.6) con los Juegos 1 y 2 del informe.
-
-Las ventas se registran por la ruta real (POST /ventas) y luego se genera el
-listado de cada corte llamando directamente al servicio.
-"""
+"""Corte (pseudocódigo 4.6) con los Juegos 1 y 2: ventas por POST /ventas y luego el corte."""
 
 from datetime import date, datetime
 from decimal import Decimal as D
@@ -13,7 +9,8 @@ from sqlalchemy import func, select
 from app.entidades.acceso import AuditoriaSistema
 from app.entidades.cobro import ListadoPago
 from app.entidades.enums import EstadoListado, ModalidadPago
-from app.servicios.cortes import generar_listado
+from app.entidades.tipos import BAJA
+from app.servicios.cortes import generar_cortes_pendientes, generar_listado
 from tests.api.datos import crear_carlos, crear_productos, crear_rosa, crear_tienda, fijar_momento, token
 
 FIN = ModalidadPago.FIN_DE_MES.value
@@ -47,8 +44,7 @@ def vender(client, db, cab, momento, cliente, items, cuotas=None):
 
 @pytest.fixture
 def carlos_con_compras(client, db, tienda, cab):
-    """Juego 2: licuadora en 2 cuotas (10/08), abarrotes a fin de mes (05/09)
-    y una compra de 60.00 después del corte del 20/09 (22/09)."""
+    """Juego 2: licuadora en 2 cuotas (10/08), abarrotes (05/09) y 60.00 el 22/09."""
     carlos = crear_carlos(db, tienda)
     p = tienda.productos
     vender(client, db, cab, datetime(2026, 8, 10, 11, 0), carlos, [item(p["licuadora"], 1, MESES)], cuotas=2)
@@ -110,16 +106,14 @@ def test_no_se_duplica_el_listado(db, carlos_con_compras):
 
 
 def test_sin_compras_ni_cuotas_no_hay_listado(db, carlos_con_compras):
-    """El 20/08 la licuadora aún está en su gracia (su fecha de pago es el 26/08 y la
-    primera cuota vence el 26/09): no hay nada que cobrar."""
+    """El 20/08 la licuadora está en su gracia (primera cuota el 26/09)."""
     assert generar_listado(db, carlos_con_compras, date(2026, 8, 20)) is None
     # Tampoco después de la última cuota
     assert generar_listado(db, carlos_con_compras, date(2026, 11, 20)) is None
 
 
 def test_juego1_rosa_fin_de_mes_y_cuotas_en_listados_distintos(client, db, tienda, cab):
-    """Juego 1 (15/09): abarrotes a fin de mes (45.36) van al corte del 20/09; la licuadora
-    en 3 cuotas empieza a cobrarse en el corte del 20/10 (primera cuota 26/10, 73.71)."""
+    """Juego 1: abarrotes (45.36) al corte del 20/09; cuota 1 (73.71) al del 20/10."""
     rosa = crear_rosa(db, tienda)
     p = tienda.productos
     vender(client, db, cab, datetime(2026, 9, 15, 10, 0), rosa, [
@@ -145,3 +139,33 @@ def test_cada_listado_solo_tiene_compras_de_su_cliente(client, db, tienda, cab, 
     carlos = generar_listado(db, carlos_con_compras, date(2026, 9, 20))
     assert carlos.subtotal == D("293.54")  # no incluye la compra de Rosa
     assert all(i.listado_id == carlos.listado_id for i in carlos.items)
+
+
+# ---------------- Cortes pendientes ----------------
+
+def listados_de(db, cliente):
+    return db.scalars(select(ListadoPago.fecha_corte).where(
+        ListadoPago.cliente_id == cliente.cliente_id).order_by(ListadoPago.fecha_corte)).all()
+
+
+def test_el_corte_se_genera_un_minuto_despues_de_la_hora_de_corte(db, carlos_con_compras):
+    """A las 23:59 del 20/09 aún puede entrar una compra: se genera a las 00:00."""
+    assert generar_cortes_pendientes(db, datetime(2026, 9, 20, 23, 59, 40)) == 0
+    assert listados_de(db, carlos_con_compras) == []
+
+    assert generar_cortes_pendientes(db, datetime(2026, 9, 21, 0, 0)) == 1
+    assert listados_de(db, carlos_con_compras) == [date(2026, 9, 20)]
+    assert generar_cortes_pendientes(db, datetime(2026, 10, 20, 23, 59)) == 0
+
+
+def test_se_ponen_al_dia_los_cortes_atrasados_sin_duplicar(db, carlos_con_compras):
+    """Al saltar al 01/11 se generan el 20/09 y el 20/10, sin duplicar."""
+    assert generar_cortes_pendientes(db, datetime(2026, 11, 1, 8, 0)) == 2
+    assert listados_de(db, carlos_con_compras) == [date(2026, 9, 20), date(2026, 10, 20)]
+    assert generar_cortes_pendientes(db, datetime(2026, 11, 1, 8, 5)) == 0
+
+
+def test_cliente_de_baja_no_genera_cortes(db, carlos_con_compras):
+    carlos_con_compras.estado = BAJA
+    db.flush()
+    assert generar_cortes_pendientes(db, datetime(2026, 11, 1, 8, 0)) == 0

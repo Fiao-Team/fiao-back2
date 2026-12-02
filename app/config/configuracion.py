@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # Direcciones desde las que el frontend puede llamar a la API, separadas por comas.
     cors_origenes: str = "http://localhost:4200"
 
+    # Corte automático cada minuto (false para apagarlo).
+    corte_automatico: bool = True
+
     # Contraseña del usuario "admin" que crea la migración 0002 (solo se usa una vez).
     admin_password_inicial: str | None = None
 
