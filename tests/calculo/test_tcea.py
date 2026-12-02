@@ -36,13 +36,11 @@ def test_juego2_fin_de_mes_22_setiembre():
     assert a_porcentaje(tcea_fin_de_mes(D("60.00"), D("61.70"), 34)) == D("34.4239747")
 
 
-# --- Juego 3: Luis Ramos (TEA 26.8241795 %) — pendiente de confirmar con el profesor ---
-@pytest.mark.pendiente_profesor
+# --- Juego 3: Luis Ramos (TEA 26.8241795 %) ---
 def test_juego3_fin_de_mes():
     assert a_porcentaje(tcea_fin_de_mes(D("80.00"), D("81.12"), 21)) == D("26.9134938")
 
 
-@pytest.mark.pendiente_profesor
 def test_juego3_plancha_2_cuotas():
     cuotas = [D("62.67"), D("62.67")]
     assert a_porcentaje(tcea_en_meses(D("120.00"), 21, cuotas)) == D("26.8391141")
