@@ -39,7 +39,7 @@ from app.servicios import clientes as servicio_clientes
 from app.servicios import pagos as servicio_pagos
 from app.servicios.listados import _resumen
 from app.servicios.reloj_sistema import RelojSistema
-from app.servicios.saldos import saldo_deudor_cliente
+from app.servicios.saldos import fechas_pendientes_cliente_a_fecha, saldo_deudor_cliente_a_fecha
 
 CERO = Decimal("0.00")
 CIEN = Decimal("100")
@@ -116,6 +116,22 @@ def estado_cuenta_cliente(
     ).all()
     listados_reporte: list[ListadoEstadoCuentaReporteDTO] = []
     fecha_cancelacion_por_transaccion: dict[int, date] = {}
+    listados_para_cancelaciones = db.scalars(
+        select(ListadoPago).where(ListadoPago.cliente_id == cliente_id)
+    ).all()
+    for listado in listados_para_cancelaciones:
+        if listado.pago is None:
+            continue
+        fecha_pago_real = listado.pago.fecha_pago_real.date()
+        for item in listado.items:
+            transaccion_id = item.transaccion_id
+            if transaccion_id is None and item.plan_id is not None:
+                plan = db.get(PlanPago, item.plan_id)
+                transaccion_id = plan.transaccion_id if plan else None
+            if transaccion_id is not None:
+                anterior = fecha_cancelacion_por_transaccion.get(transaccion_id)
+                fecha_cancelacion_por_transaccion[transaccion_id] = max(anterior or fecha_pago_real, fecha_pago_real)
+
     for listado in listados_cliente:
         resumen = _resumen(listado, hoy)
         listados_reporte.append(
@@ -130,17 +146,6 @@ def estado_cuenta_cliente(
                 fecha_pago_real=resumen["fecha_pago_real"],
             )
         )
-        fecha_pago_real = resumen["fecha_pago_real"]
-        if fecha_pago_real is None:
-            continue
-        for item in listado.items:
-            transaccion_id = item.transaccion_id
-            if transaccion_id is None and item.plan_id is not None:
-                plan = db.get(PlanPago, item.plan_id)
-                transaccion_id = plan.transaccion_id if plan else None
-            if transaccion_id is not None:
-                anterior = fecha_cancelacion_por_transaccion.get(transaccion_id)
-                fecha_cancelacion_por_transaccion[transaccion_id] = max(anterior or fecha_pago_real, fecha_pago_real)
 
     movimientos: list[MovimientoEstadoCuentaReporteDTO] = []
     transacciones = db.scalars(
@@ -239,16 +244,23 @@ def cuentas_por_cobrar(
     fecha_ref = min(_rango_periodo(periodo)[1], reloj.hoy())
     filas: list[ClienteCuentaPorCobrarDTO] = []
     for cliente in clientes:
-        capital = saldo_deudor_cliente(db, cliente.cliente_id, fecha_ref)
+        capital = saldo_deudor_cliente_a_fecha(db, cliente.cliente_id, fecha_ref)
         interes = mora = CERO
-        listado = db.scalar(
+        listados_a_fecha = db.scalars(
             select(ListadoPago)
             .where(
                 ListadoPago.cliente_id == cliente.cliente_id,
-                ListadoPago.estado != EstadoListado.PAGADO,
+                ListadoPago.fecha_corte <= fecha_ref,
             )
             .order_by(ListadoPago.fecha_pago_pactada, ListadoPago.listado_id)
-            .limit(1)
+        )
+        listado = next(
+            (
+                candidato
+                for candidato in listados_a_fecha
+                if candidato.pago is None or candidato.pago.fecha_pago_real.date() > fecha_ref
+            ),
+            None,
         )
         if listado is not None:
             atraso = calcular_atraso(
@@ -262,32 +274,7 @@ def cuentas_por_cobrar(
             mora = atraso.M
             proxima_fecha_pago = listado.fecha_pago_pactada
         else:
-            fechas_pendientes: list[date] = []
-            fecha_cuota = db.scalar(
-                select(PlanPago.fecha_vencimiento)
-                .join(Transaccion)
-                .where(
-                    Transaccion.cliente_id == cliente.cliente_id,
-                    Transaccion.estado_transaccion == EstadoTransaccion.PENDIENTE,
-                    PlanPago.estado_cuota != EstadoCuota.PAGADA,
-                )
-                .order_by(PlanPago.fecha_vencimiento)
-                .limit(1)
-            )
-            if fecha_cuota is not None:
-                fechas_pendientes.append(fecha_cuota)
-            fecha_fin_mes = db.scalar(
-                select(Transaccion.fecha_vencimiento)
-                .where(
-                    Transaccion.cliente_id == cliente.cliente_id,
-                    Transaccion.estado_transaccion == EstadoTransaccion.PENDIENTE,
-                    Transaccion.modalidad_pago == ModalidadPago.FIN_DE_MES,
-                )
-                .order_by(Transaccion.fecha_vencimiento)
-                .limit(1)
-            )
-            if fecha_fin_mes is not None:
-                fechas_pendientes.append(fecha_fin_mes)
+            fechas_pendientes = fechas_pendientes_cliente_a_fecha(db, cliente.cliente_id, fecha_ref)
             proxima_fecha_pago = min(fechas_pendientes) if fechas_pendientes else None
         total = capital + interes + mora
         filas.append(
