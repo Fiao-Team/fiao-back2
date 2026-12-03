@@ -13,7 +13,7 @@ import jwt
 from app.config.configuracion import get_settings
 
 _ALGORITMO = "HS256"
-_MAX_BYTES_BCRYPT = 72
+MAX_BYTES_BCRYPT = 72
 
 
 def hash_password(clave: str) -> str:
@@ -29,7 +29,7 @@ def verificar_password(clave: str, password_hash: str) -> bool:
     clave más larga no coincide con ningún hash: se responde False en vez de fallar.
     """
     datos = clave.encode("utf-8")
-    if len(datos) > _MAX_BYTES_BCRYPT:
+    if len(datos) > MAX_BYTES_BCRYPT:
         return False
     return bcrypt.checkpw(datos, password_hash.encode("utf-8"))
 

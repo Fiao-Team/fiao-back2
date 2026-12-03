@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config.auditoria import registrar_auditoria
-from app.config.seguridad import crear_token, hash_password, verificar_password
+from app.config.seguridad import MAX_BYTES_BCRYPT, crear_token, hash_password, verificar_password
 from app.config.sesion import motivo_cuenta_inactiva, sesion_de
 from app.dto.acceso import LoginSalida
 from app.entidades.acceso import Usuario
@@ -21,6 +21,11 @@ LARGO_MINIMO_CLAVE = 8  # igual que en RegistrarTienda (pseudocódigo 4.3)
 def _hash_ficticio() -> str:
     """Hash de una clave aleatoria que nadie conoce (se calcula una sola vez)."""
     return hash_password(secrets.token_urlsafe(16))
+
+
+def preparar_hash_ficticio() -> None:
+    """Precalienta bcrypt al arrancar, no durante el primer login inexistente."""
+    _hash_ficticio()
 
 
 def iniciar_sesion(db: Session, username: str, password: str, ip: str | None) -> LoginSalida:
@@ -66,6 +71,8 @@ def cambiar_contrasena(
         raise ErrorNegocio(400, "La contraseña actual no es correcta")
     if len(nueva) < LARGO_MINIMO_CLAVE:
         raise ErrorNegocio(400, f"La contraseña nueva debe tener al menos {LARGO_MINIMO_CLAVE} caracteres")
+    if len(nueva.encode("utf-8")) > MAX_BYTES_BCRYPT:
+        raise ErrorNegocio(400, f"La contraseña nueva no puede superar los {MAX_BYTES_BCRYPT} bytes en UTF-8")
     if nueva == actual:
         raise ErrorNegocio(400, "La contraseña nueva debe ser distinta de la actual")
 

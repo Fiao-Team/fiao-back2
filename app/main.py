@@ -31,12 +31,14 @@ from app.controladores.sistema import router as sistema_router
 from app.controladores.tiendas import router as tiendas_router
 from app.controladores.ventas import router as ventas_router
 from app.excepciones.errores import ErrorNegocio
+from app.servicios.acceso import preparar_hash_ficticio
 from app.servicios.corte_automatico import iniciar_corte_automatico
 
 
 @asynccontextmanager
 async def ciclo_de_vida(_: FastAPI):
     """Enciende el corte automático al arrancar y lo apaga al cerrar."""
+    preparar_hash_ficticio()
     tarea = iniciar_corte_automatico() if get_settings().corte_automatico else None
     yield
     if tarea is not None:

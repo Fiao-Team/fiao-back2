@@ -5,12 +5,14 @@ from decimal import Decimal as D
 
 import pytest
 from fastapi import Depends
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.config.seguridad import hash_password
 from app.config.sesion import Sesion, requiere_rol
 from app.entidades.enums import Rol
 from app.main import app
+from app import main as app_main
 from app.servicios import acceso as servicio_acceso
 from app.entidades.acceso import AuditoriaSistema, Tienda, Usuario
 from app.entidades.catalogo import Cliente
@@ -114,6 +116,29 @@ def test_usuario_inexistente_tambien_verifica_la_clave(client, datos, monkeypatc
     assert hashes_verificados[0] != datos["u_rosa"].password_hash  # hash ficticio, no el de un usuario
 
 
+def test_hash_ficticio_se_calcula_al_arrancar_y_no_en_el_primer_login(client, db, monkeypatch):
+    servicio_acceso._hash_ficticio.cache_clear()
+    hashes_generados = []
+    hash_original = servicio_acceso.hash_password
+
+    def hash_espia(clave):
+        hashes_generados.append(clave)
+        return hash_original(clave)
+
+    monkeypatch.setattr(servicio_acceso, "hash_password", hash_espia)
+    monkeypatch.setattr(app_main, "iniciar_corte_automatico", lambda: None)
+    try:
+        with TestClient(app) as cliente_con_inicio:
+            assert len(hashes_generados) == 1
+            respuesta = cliente_con_inicio.post(
+                "/auth/login", json={"username": "usuario-inexistente", "password": "clave"}
+            )
+            assert respuesta.status_code == 401
+            assert len(hashes_generados) == 1
+    finally:
+        servicio_acceso._hash_ficticio.cache_clear()
+
+
 @pytest.mark.parametrize("username", ["rosa_t", "nadie"])
 def test_clave_de_mas_de_72_bytes_es_clave_incorrecta(client, datos, username):
     """bcrypt no acepta más de 72 bytes: antes respondía error 500, ahora es una clave incorrecta."""
@@ -215,6 +240,17 @@ def test_cambiar_contrasena_muy_corta(client, datos):
 def test_cambiar_contrasena_igual_a_la_actual(client, datos):
     r = cambiar(client, token(client, "admin_t"), CLAVE, CLAVE)
     assert r.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("nueva", "estado_esperado"),
+    [("á" * 36, 204), ("á" * 37, 400)],  # 72 bytes aceptados; 74 bytes rechazados
+)
+def test_cambiar_contrasena_valida_limite_utf8(client, datos, nueva, estado_esperado):
+    respuesta = cambiar(client, token(client, "admin_t"), CLAVE, nueva)
+    assert respuesta.status_code == estado_esperado
+    if estado_esperado == 400:
+        assert respuesta.json()["detail"] == "La contraseña nueva no puede superar los 72 bytes en UTF-8"
 
 
 def test_cambiar_contrasena_sin_sesion(client, datos):
