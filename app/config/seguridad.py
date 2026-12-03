@@ -13,6 +13,7 @@ import jwt
 from app.config.configuracion import get_settings
 
 _ALGORITMO = "HS256"
+_MAX_BYTES_BCRYPT = 72
 
 
 def hash_password(clave: str) -> str:
@@ -21,8 +22,16 @@ def hash_password(clave: str) -> str:
 
 
 def verificar_password(clave: str, password_hash: str) -> bool:
-    """True si la contraseña ingresada corresponde al hash guardado."""
-    return bcrypt.checkpw(clave.encode("utf-8"), password_hash.encode("utf-8"))
+    """True si la contraseña ingresada corresponde al hash guardado.
+
+    bcrypt solo acepta hasta 72 bytes y desde la versión 5 lanza ValueError con una
+    clave más larga. Como con bcrypt 5 nunca se pudo guardar una clave así, una
+    clave más larga no coincide con ningún hash: se responde False en vez de fallar.
+    """
+    datos = clave.encode("utf-8")
+    if len(datos) > _MAX_BYTES_BCRYPT:
+        return False
+    return bcrypt.checkpw(datos, password_hash.encode("utf-8"))
 
 
 # ---------- Tokens de sesión (JWT) ----------

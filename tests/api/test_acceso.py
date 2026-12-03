@@ -11,6 +11,7 @@ from app.config.seguridad import hash_password
 from app.config.sesion import Sesion, requiere_rol
 from app.entidades.enums import Rol
 from app.main import app
+from app.servicios import acceso as servicio_acceso
 from app.entidades.acceso import AuditoriaSistema, Tienda, Usuario
 from app.entidades.catalogo import Cliente
 from app.entidades.tipos import BAJA
@@ -96,6 +97,37 @@ def test_usuario_inexistente_da_el_mismo_mensaje(client, datos):
     assert r.json()["detail"] == "Usuario o contraseña incorrectos"
 
 
+def test_usuario_inexistente_tambien_verifica_la_clave(client, datos, monkeypatch):
+    """Exista o no el usuario, se verifica la clave con bcrypt: así la respuesta tarda
+    lo mismo y el tiempo no delata qué usuarios existen."""
+    hashes_verificados = []
+    verificar_original = servicio_acceso.verificar_password
+
+    def espia(clave, password_hash):
+        hashes_verificados.append(password_hash)
+        return verificar_original(clave, password_hash)
+
+    monkeypatch.setattr(servicio_acceso, "verificar_password", espia)
+    assert login(client, "nadie").status_code == 401
+    assert login(client, "rosa_t", "otra-clave").status_code == 401
+    assert len(hashes_verificados) == 2  # uno por intento
+    assert hashes_verificados[0] != datos["u_rosa"].password_hash  # hash ficticio, no el de un usuario
+
+
+@pytest.mark.parametrize("username", ["rosa_t", "nadie"])
+def test_clave_de_mas_de_72_bytes_es_clave_incorrecta(client, datos, username):
+    """bcrypt no acepta más de 72 bytes: antes respondía error 500, ahora es una clave incorrecta."""
+    r = login(client, username, "a" * 100)
+    assert (r.status_code, r.json()["detail"]) == (401, "Usuario o contraseña incorrectos")
+
+
+def test_clave_de_72_bytes_sigue_funcionando(client, db, datos):
+    clave_larga = "b" * 72
+    datos["u_rosa"].password_hash = hash_password(clave_larga)
+    db.flush()
+    assert login(client, "rosa_t", clave_larga).status_code == 200
+
+
 def test_tienda_de_baja_bloquea_al_dueno_y_a_sus_clientes(client, db, datos):
     datos["tienda"].estado = BAJA
     db.flush()
@@ -166,6 +198,11 @@ def test_cambiar_contrasena_correcto(client, db, datos):
 def test_cambiar_contrasena_actual_incorrecta(client, datos):
     r = cambiar(client, token(client, "donpepe_t"), "no-es-esta", "nueva-clave-123")
     # 400 y no 401: el frontend no debe cerrar la sesión por esto
+    assert (r.status_code, r.json()["detail"]) == (400, "La contraseña actual no es correcta")
+
+
+def test_cambiar_contrasena_con_actual_de_mas_de_72_bytes(client, datos):
+    r = cambiar(client, token(client, "donpepe_t"), "a" * 100, "nueva-clave-123")
     assert (r.status_code, r.json()["detail"]) == (400, "La contraseña actual no es correcta")
 
 

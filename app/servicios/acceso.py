@@ -1,6 +1,9 @@
 """Servicio de acceso (pseudocódigo 4.2): la lógica del inicio de sesión y
 del cambio de contraseña. No sabe nada de HTTP; si algo falla, lanza ErrorNegocio."""
 
+import secrets
+from functools import cache
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,13 +17,23 @@ from app.excepciones.errores import ErrorNegocio
 LARGO_MINIMO_CLAVE = 8  # igual que en RegistrarTienda (pseudocódigo 4.3)
 
 
+@cache
+def _hash_ficticio() -> str:
+    """Hash de una clave aleatoria que nadie conoce (se calcula una sola vez)."""
+    return hash_password(secrets.token_urlsafe(16))
+
+
 def iniciar_sesion(db: Session, username: str, password: str, ip: str | None) -> LoginSalida:
     """IniciarSesion: verifica usuario y contraseña, registra el LOGIN y entrega el token."""
     usuario = db.scalar(select(Usuario).where(Usuario.username == username))
 
     # Mismo mensaje si el usuario no existe o la clave está mal:
-    # así no se revela qué usuarios existen.
-    if usuario is None or not verificar_password(password, usuario.password_hash):
+    # así no se revela qué usuarios existen. Si el usuario no existe, igual se
+    # verifica la clave contra un hash ficticio para que la respuesta tarde lo
+    # mismo (sin esto, el tiempo de respuesta delataba qué usuarios existen).
+    hash_guardado = usuario.password_hash if usuario is not None else _hash_ficticio()
+    clave_correcta = verificar_password(password, hash_guardado)
+    if usuario is None or not clave_correcta:
         raise ErrorNegocio(401, "Usuario o contraseña incorrectos")
 
     motivo = motivo_cuenta_inactiva(usuario)
