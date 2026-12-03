@@ -3,6 +3,7 @@
 from datetime import time
 from decimal import Decimal as D
 
+import bcrypt
 import pytest
 from fastapi import Depends
 from sqlalchemy import select
@@ -114,18 +115,58 @@ def test_usuario_inexistente_tambien_verifica_la_clave(client, datos, monkeypatc
     assert hashes_verificados[0] != datos["u_rosa"].password_hash  # hash ficticio, no el de un usuario
 
 
+# Claves de más de 72 bytes en UTF-8. Las de ñ y emojis tienen menos de 72
+# caracteres pero ocupan más bytes: 37 eñes son 74 bytes y 19 emojis, 76.
+CLAVES_DE_MAS_DE_72_BYTES = [
+    pytest.param("a" * 73, id="73-letras"),
+    pytest.param("ñ" * 37, id="37-enes"),
+    pytest.param("🔒" * 19, id="19-emojis"),
+]
+# Claves de 72 bytes exactos, el máximo que acepta bcrypt.
+CLAVES_DE_72_BYTES = [
+    pytest.param("b" * 72, id="72-letras"),
+    pytest.param("ñ" * 36, id="36-enes"),
+    pytest.param("🔒" * 18, id="18-emojis"),
+]
+
+
+@pytest.mark.parametrize("clave", CLAVES_DE_MAS_DE_72_BYTES)
 @pytest.mark.parametrize("username", ["rosa_t", "nadie"])
-def test_clave_de_mas_de_72_bytes_es_clave_incorrecta(client, datos, username):
+def test_clave_de_mas_de_72_bytes_es_clave_incorrecta(client, datos, username, clave):
     """bcrypt no acepta más de 72 bytes: antes respondía error 500, ahora es una clave incorrecta."""
-    r = login(client, username, "a" * 100)
+    r = login(client, username, clave)
     assert (r.status_code, r.json()["detail"]) == (401, "Usuario o contraseña incorrectos")
 
 
-def test_clave_de_72_bytes_sigue_funcionando(client, db, datos):
-    clave_larga = "b" * 72
-    datos["u_rosa"].password_hash = hash_password(clave_larga)
+@pytest.mark.parametrize("clave", CLAVES_DE_72_BYTES)
+def test_clave_de_72_bytes_sigue_funcionando(client, db, datos, clave):
+    datos["u_rosa"].password_hash = hash_password(clave)
     db.flush()
-    assert login(client, "rosa_t", clave_larga).status_code == 200
+    assert login(client, "rosa_t", clave).status_code == 200
+
+
+def test_hash_ficticio_listo_al_iniciar_el_servidor(client, datos, monkeypatch):
+    """El hash ficticio se calcula al cargar el módulo y no en el primer intento con un
+    usuario inexistente: ese intento hace una sola operación de bcrypt, igual que con
+    un usuario que sí existe (antes el primero hacía dos y tardaba más)."""
+    assert servicio_acceso._HASH_FICTICIO.startswith("$2")
+
+    operaciones = []
+    hashpw_original, checkpw_original = bcrypt.hashpw, bcrypt.checkpw
+
+    def hashpw_espia(*args):
+        operaciones.append("hashpw")
+        return hashpw_original(*args)
+
+    def checkpw_espia(*args):
+        operaciones.append("checkpw")
+        return checkpw_original(*args)
+
+    monkeypatch.setattr(bcrypt, "hashpw", hashpw_espia)
+    monkeypatch.setattr(bcrypt, "checkpw", checkpw_espia)
+
+    assert login(client, "nadie").status_code == 401
+    assert operaciones == ["checkpw"]
 
 
 def test_tienda_de_baja_bloquea_al_dueno_y_a_sus_clientes(client, db, datos):
@@ -204,6 +245,22 @@ def test_cambiar_contrasena_actual_incorrecta(client, datos):
 def test_cambiar_contrasena_con_actual_de_mas_de_72_bytes(client, datos):
     r = cambiar(client, token(client, "donpepe_t"), "a" * 100, "nueva-clave-123")
     assert (r.status_code, r.json()["detail"]) == (400, "La contraseña actual no es correcta")
+
+
+@pytest.mark.parametrize("nueva", CLAVES_DE_MAS_DE_72_BYTES)
+def test_cambiar_contrasena_nueva_de_mas_de_72_bytes(client, datos, nueva):
+    """Antes bcrypt lanzaba ValueError y la API respondía 500; ahora es un 400 con su mensaje."""
+    r = cambiar(client, token(client, "rosa_t"), CLAVE, nueva)
+    assert r.status_code == 400
+    assert r.json()["detail"].startswith("La contraseña nueva es demasiado larga: máximo 72 bytes")
+    # La clave no cambió
+    assert login(client, "rosa_t", CLAVE).status_code == 200
+
+
+@pytest.mark.parametrize("nueva", CLAVES_DE_72_BYTES)
+def test_cambiar_contrasena_nueva_de_72_bytes(client, datos, nueva):
+    assert cambiar(client, token(client, "rosa_t"), CLAVE, nueva).status_code == 204
+    assert login(client, "rosa_t", nueva).status_code == 200
 
 
 def test_cambiar_contrasena_muy_corta(client, datos):

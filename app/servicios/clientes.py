@@ -19,7 +19,7 @@ from app.calculo.ciclo import fecha_pago_del_ciclo
 from app.calculo.redondeo import a_porcentaje
 from app.calculo.tasas import normalizar_tea
 from app.config.auditoria import registrar_auditoria
-from app.config.seguridad import hash_password
+from app.config.seguridad import MAX_BYTES_CLAVE, clave_demasiado_larga, hash_password
 from app.config.sesion import Sesion
 from app.dto.clientes import (
     ActualizarClienteDTO,
@@ -520,6 +520,11 @@ def registrar_cliente(
         errores["username"] = "El usuario no puede contener espacios."
     if len(dto.password) < 8:
         errores["password"] = "La contraseña debe tener al menos 8 caracteres."
+    elif clave_demasiado_larga(dto.password):
+        errores["password"] = (
+            f"La contraseña no puede ocupar más de {MAX_BYTES_CLAVE} bytes "
+            "(la ñ y las tildes cuentan como 2)."
+        )
 
     if "dni" not in errores:
         existe_dni = db.scalar(

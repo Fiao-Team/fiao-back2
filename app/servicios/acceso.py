@@ -2,13 +2,18 @@
 del cambio de contraseña. No sabe nada de HTTP; si algo falla, lanza ErrorNegocio."""
 
 import secrets
-from functools import cache
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config.auditoria import registrar_auditoria
-from app.config.seguridad import crear_token, hash_password, verificar_password
+from app.config.seguridad import (
+    MAX_BYTES_CLAVE,
+    clave_demasiado_larga,
+    crear_token,
+    hash_password,
+    verificar_password,
+)
 from app.config.sesion import motivo_cuenta_inactiva, sesion_de
 from app.dto.acceso import LoginSalida
 from app.entidades.acceso import Usuario
@@ -17,10 +22,10 @@ from app.excepciones.errores import ErrorNegocio
 LARGO_MINIMO_CLAVE = 8  # igual que en RegistrarTienda (pseudocódigo 4.3)
 
 
-@cache
-def _hash_ficticio() -> str:
-    """Hash de una clave aleatoria que nadie conoce (se calcula una sola vez)."""
-    return hash_password(secrets.token_urlsafe(16))
+# Hash de una clave aleatoria que nadie conoce. Se calcula al cargar este módulo,
+# es decir al iniciar el servidor, y no en el primer intento con un usuario que no
+# existe: si no, ese intento haría dos operaciones de bcrypt y tardaría más.
+_HASH_FICTICIO = hash_password(secrets.token_urlsafe(16))
 
 
 def iniciar_sesion(db: Session, username: str, password: str, ip: str | None) -> LoginSalida:
@@ -31,7 +36,7 @@ def iniciar_sesion(db: Session, username: str, password: str, ip: str | None) ->
     # así no se revela qué usuarios existen. Si el usuario no existe, igual se
     # verifica la clave contra un hash ficticio para que la respuesta tarde lo
     # mismo (sin esto, el tiempo de respuesta delataba qué usuarios existen).
-    hash_guardado = usuario.password_hash if usuario is not None else _hash_ficticio()
+    hash_guardado = usuario.password_hash if usuario is not None else _HASH_FICTICIO
     clave_correcta = verificar_password(password, hash_guardado)
     if usuario is None or not clave_correcta:
         raise ErrorNegocio(401, "Usuario o contraseña incorrectos")
@@ -66,6 +71,12 @@ def cambiar_contrasena(
         raise ErrorNegocio(400, "La contraseña actual no es correcta")
     if len(nueva) < LARGO_MINIMO_CLAVE:
         raise ErrorNegocio(400, f"La contraseña nueva debe tener al menos {LARGO_MINIMO_CLAVE} caracteres")
+    if clave_demasiado_larga(nueva):
+        raise ErrorNegocio(
+            400,
+            f"La contraseña nueva es demasiado larga: máximo {MAX_BYTES_CLAVE} bytes "
+            "(la ñ y las tildes cuentan como 2 y los emojis como 4)",
+        )
     if nueva == actual:
         raise ErrorNegocio(400, "La contraseña nueva debe ser distinta de la actual")
 

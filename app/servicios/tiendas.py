@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.config.auditoria import registrar_auditoria
-from app.config.seguridad import hash_password
+from app.config.seguridad import MAX_BYTES_CLAVE, clave_demasiado_larga, hash_password
 from app.dto.tiendas import (
     TiendaActualizarEntrada,
     TiendaCrearEntrada,
@@ -170,6 +170,8 @@ def _validar_datos(
 
         if len(datos.password) < LARGO_MINIMO_CLAVE:
             errores["password"] = f"Mínimo {LARGO_MINIMO_CLAVE} caracteres"
+        elif clave_demasiado_larga(datos.password):
+            errores["password"] = f"Máximo {MAX_BYTES_CLAVE} bytes (la ñ y las tildes cuentan como 2)"
 
         limpios["username"] = username
 
