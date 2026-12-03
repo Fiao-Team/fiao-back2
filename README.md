@@ -201,3 +201,11 @@ y sus pruebas en `tests/api/test_tiendas.py`.
   ```
 - Al terminar: `git push -u origin feature/nombre-del-modulo` y abre un **Pull Request hacia `develop`** en GitHub.
 - Antes de abrir el Pull Request, corre todas las pruebas y verifica que pasen.
+
+## Reportes del negocio
+
+- GET /reportes/estado-cuenta?cliente_id=…&periodo=AAAA-MM: movimientos, saldos y cuotas del cliente del negocio autenticado.
+- GET /reportes/cuentas-por-cobrar?periodo=AAAA-MM&moneda=PEN: cuentas pendientes agrupadas por cliente; la moneda es opcional.
+- GET /reportes/clientes-en-mora?moneda=USD: clientes con listados vencidos y recargos calculados con RelojSistema.
+
+El backend limita los resultados a la tienda del token y reutiliza los servicios financieros existentes. La migración 0003 agrega tasas BCRP vigentes del 1 de noviembre de 2026 al 30 de abril de 2027.
