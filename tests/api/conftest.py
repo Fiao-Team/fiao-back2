@@ -48,6 +48,12 @@ def db(engine):
     conexion.close()
 
 
+@pytest.fixture(autouse=True)
+def fecha_simulada_habilitada(monkeypatch):
+    """Las pruebas usan la fecha simulada, como la demo; el caso apagado tiene su propia prueba."""
+    monkeypatch.setattr(get_settings(), "fecha_simulada_habilitada", True)
+
+
 @pytest.fixture
 def client(db):
     """Cliente HTTP de prueba que usa la sesión `db` en vez de la base real."""

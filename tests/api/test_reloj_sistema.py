@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 
+from app.config.configuracion import get_settings
 from app.entidades.configuracion import ParametrosSistema
 from app.servicios.reloj_sistema import RelojSistema
 
@@ -36,6 +37,15 @@ def test_con_fecha_simulada_usa_esa_fecha_con_la_hora_real(db):
     assert r.fecha_simulada() == date(2026, 9, 20)
     assert r.ahora() == datetime(2026, 9, 20, 22, 30)
     assert r.hoy() == date(2026, 9, 20)
+
+
+def test_apagada_ignora_la_fecha_simulada_guardada(db, monkeypatch):
+    """Versión oficial: aunque quede una fecha guardada, se usa la fecha real."""
+    monkeypatch.setattr(get_settings(), "fecha_simulada_habilitada", False)
+    fijar_fecha_simulada(db, date(2026, 9, 20))
+    r = reloj(db)
+    assert r.fecha_simulada() is None
+    assert r.hoy() == date(2026, 11, 22)
 
 
 def test_ahora_no_lleva_zona_horaria(db):
