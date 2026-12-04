@@ -37,10 +37,14 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Construir y subir imagen a Azure Container Registry
+        id: image
         run: |
+          IMAGE_TAG="${GITHUB_SHA}-${GITHUB_RUN_NUMBER}"
+          FULL_IMAGE="$ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG"
           az acr login --name "$ACR_NAME"
-          docker build -t "$ACR_LOGIN_SERVER/$IMAGE_NAME:${{ github.sha }}" .
-          docker push "$ACR_LOGIN_SERVER/$IMAGE_NAME:${{ github.sha }}"
+          docker build -t "$FULL_IMAGE" .
+          docker push "$FULL_IMAGE"
+          echo "full_image=$FULL_IMAGE" >> "$GITHUB_OUTPUT"
 
       - name: Actualizar Azure Container App
         id: deploy
@@ -51,15 +55,11 @@ jobs:
             --query "properties.template.containers[0].name" \
             --output tsv)
 
-          SHORT_SHA="${GITHUB_SHA::7}"
-          REVISION_SUFFIX="r-${SHORT_SHA}-${GITHUB_RUN_NUMBER}"
-
           LATEST_REVISION=$(az containerapp update \
             --name "$CONTAINER_APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
             --container-name "$CONTAINER_NAME" \
-            --revision-suffix "$REVISION_SUFFIX" \
-            --image "$ACR_LOGIN_SERVER/$IMAGE_NAME:${{ github.sha }}" \
+            --image "${{ steps.image.outputs.full_image }}" \
             --query "properties.latestRevisionName" \
             --output tsv)
 
@@ -70,12 +70,12 @@ jobs:
 
           echo "revision=$LATEST_REVISION" >> "$GITHUB_OUTPUT"
 
-      - name: Esperar revisión Provisioned y verificar /salud en su URL
+      - name: Esperar revisión Provisioned y verificar /salud
         run: |
           REVISION="${{ steps.deploy.outputs.revision }}"
-          echo "Esperando a que la revisión $REVISION quede en estado Provisioned..."
+          echo "Esperando a que la revisión $REVISION quede lista..."
 
-          PROVISIONED="false"
+          LISTA="false"
           for INTENTO in $(seq 1 24); do
             ESTADO=$(az containerapp revision show \
               --name "$CONTAINER_APP_NAME" \
@@ -91,10 +91,16 @@ jobs:
               --query "properties.runningState" \
               --output tsv)
 
-            echo "Intento $INTENTO/24: provisioningState=$ESTADO, runningState=$RUNNING"
+            READY_REV=$(az containerapp show \
+              --name "$CONTAINER_APP_NAME" \
+              --resource-group "$RESOURCE_GROUP" \
+              --query "properties.latestReadyRevisionName" \
+              --output tsv)
 
-            if [ "$ESTADO" = "Provisioned" ]; then
-              PROVISIONED="true"
+            echo "Intento $INTENTO/24: provisioningState=$ESTADO, runningState=$RUNNING, latestReady=$READY_REV"
+
+            if [ "$ESTADO" = "Provisioned" ] && [ "$READY_REV" = "$REVISION" ]; then
+              LISTA="true"
               break
             fi
 
@@ -106,8 +112,8 @@ jobs:
             sleep 5
           done
 
-          if [ "$PROVISIONED" != "true" ]; then
-            echo "Error: tiempo agotado esperando que $REVISION llegue a Provisioned"
+          if [ "$LISTA" != "true" ]; then
+            echo "Error: tiempo agotado esperando que $REVISION quede Provisioned y activa"
             exit 1
           fi
 
@@ -118,13 +124,18 @@ jobs:
             --query "properties.fqdn" \
             --output tsv)
 
-          if [ -z "$REVISION_FQDN" ]; then
-            echo "Error: la revisión $REVISION no devolvió un FQDN propio"
-            exit 1
+          if [ -n "$REVISION_FQDN" ] && [ "$REVISION_FQDN" != "None" ]; then
+            TARGET_FQDN="$REVISION_FQDN"
+          else
+            TARGET_FQDN=$(az containerapp show \
+              --name "$CONTAINER_APP_NAME" \
+              --resource-group "$RESOURCE_GROUP" \
+              --query "properties.configuration.ingress.fqdn" \
+              --output tsv)
           fi
 
-          URL="https://$REVISION_FQDN/salud"
-          echo "Verificando salud de la nueva revisión en $URL ..."
+          URL="https://$TARGET_FQDN/salud"
+          echo "Verificando salud de la nueva revisión ($REVISION) en $URL ..."
 
           for INTENTO in $(seq 1 12); do
             RESPUESTA=$(curl --fail --silent --show-error --max-time 10 "$URL" || true)
