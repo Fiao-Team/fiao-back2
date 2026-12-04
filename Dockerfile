@@ -1,3 +1,4 @@
+# Imagen de producción para desplegar la API (ej. Azure Container Apps).
 FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,7 +14,11 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+# Solo copiamos el código necesario para migraciones y ejecución (nunca archivos .env*)
+COPY alembic.ini .
+COPY alembic ./alembic
+COPY app ./app
+COPY scripts ./scripts
 
 EXPOSE 8000
 
