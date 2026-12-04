@@ -3,6 +3,8 @@
 Rutas protegidas para ADMIN_NEGOCIO. Solo opera sobre su propia tienda.
 """
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
@@ -22,6 +24,9 @@ def listar_productos(
     moneda: Moneda | None = Query(None, description="Filtrar por moneda (PEN / USD)"),
     forma_venta: FormaVentaProducto | None = Query(None, description="Filtrar por modalidad de fiado"),
     solo_activos: bool = Query(True, description="Si es True, oculta los productos dados de baja"),
+    estado: Literal["ACTIVOS", "INACTIVOS", "TODOS"] | None = Query(
+        None, description="Filtrar por estado; si se envía, reemplaza a solo_activos"
+    ),
     sesion: Sesion = Depends(requiere_rol(Rol.ADMIN_NEGOCIO)),
     db: Session = Depends(get_db),
 ):
@@ -34,6 +39,7 @@ def listar_productos(
         moneda=moneda,
         forma_venta=forma_venta,
         solo_activos=solo_activos,
+        estado=estado,
     )
 
 

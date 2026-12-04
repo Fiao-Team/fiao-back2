@@ -42,6 +42,7 @@ def listar_productos(
     moneda: Moneda | None = None,
     forma_venta: FormaVentaProducto | None = None,
     solo_activos: bool = True,
+    estado: str | None = None,
 ) -> list[ProductoResumenDTO]:
     """Lista el catálogo de la tienda del usuario actual con filtros opcionales."""
     if sesion.tienda_id is None:
@@ -49,7 +50,9 @@ def listar_productos(
 
     stmt = select(Producto).where(Producto.tienda_id == sesion.tienda_id)
 
-    if solo_activos:
+    if estado == "INACTIVOS":
+        stmt = stmt.where(Producto.estado == BAJA)
+    elif estado == "ACTIVOS" or (estado is None and solo_activos):
         stmt = stmt.where(Producto.estado == ACTIVO)
 
     if buscar:

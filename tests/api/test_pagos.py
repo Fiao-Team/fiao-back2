@@ -52,6 +52,7 @@ def test_juego1_rosa_paga_a_tiempo(client, db, tienda, cab):
     assert r.status_code == 201, r.json()
     assert (D(r.json()["mora"]), D(r.json()["interes"]), D(r.json()["capital"])) == (D("0.00"), D("0.36"), D("45.00"))
     assert disponible(client, cab, rosa) == D("288.31")
+    assert D(r.json()["disponible"]) == D("288.31")  # GenerarComprobante: nuevo disponible
 
 
 def test_juego2_carlos_pago_incompleto_y_pago_con_8_dias_de_atraso(client, db, cab, carlos):
@@ -112,7 +113,9 @@ def test_dos_listados_pendientes_se_paga_primero_el_mas_antiguo(client, db, cab,
     assert pagar(client, cab, octubre.listado_id, "1.00").json()["detail"] == (
         "Primero debe pagarse el listado más antiguo")
 
-    assert pagar(client, cab, prep["listado_id"], prep["total"]).status_code == 201
+    primero = pagar(client, cab, prep["listado_id"], prep["total"]).json()
+    assert D(primero["disponible"]) == D("532.30")
+    fijar_momento(db, datetime(2026, 11, 2, 10, 0))  # el segundo pago, otro día
     segundo = preparar(client, cab, carlos).json()
     assert (segundo["listado_id"], segundo["otros_listados_pendientes"]) == (octubre.listado_id, 0)
     assert pagar(client, cab, segundo["listado_id"], segundo["total"]).status_code == 201
@@ -122,6 +125,8 @@ def test_dos_listados_pendientes_se_paga_primero_el_mas_antiguo(client, db, cab,
     assert licuadora.estado_transaccion == EstadoTransaccion.PAGADA
     assert disponible(client, cab, carlos) == D("700.00")
     assert preparar(client, cab, carlos).json()["detail"] == "El cliente no tiene deudas por pagar"
+    # Reimpreso después del segundo pago, el primer comprobante sigue con su disponible de ese día
+    assert D(client.get(f"/pagos/{primero['pago_id']}", headers=cab).json()["disponible"]) == D("532.30")
 
 
 def test_clientes_por_cobrar(client, db, tienda, cab, carlos):

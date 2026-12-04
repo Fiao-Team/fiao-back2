@@ -159,6 +159,14 @@ def test_baja_logica_y_reactivacion_producto(client, db):
     ids_inact = [p["producto_id"] for p in resp_inact.json()]
     assert prod_id in ids_inact
 
+    # Filtro por estado: solo inactivos, solo activos o todos
+    def ids_con(estado):
+        return [p["producto_id"] for p in client.get(f"/productos?estado={estado}", headers=h).json()]
+    assert ids_con("INACTIVOS") == [prod_id]
+    assert prod_id not in ids_con("ACTIVOS")
+    assert prod_id in ids_con("TODOS")
+    assert client.get("/productos?estado=OTRO", headers=h).status_code == 422
+
     # Reactivar producto
     resp_act = client.patch(f"/productos/{prod_id}/activar", headers=h)
     assert resp_act.status_code == 200

@@ -16,6 +16,7 @@ from app.entidades.enums import EstadoCuota, EstadoListado, EstadoTransaccion
 from app.entidades.venta import PlanPago, Transaccion
 from app.excepciones.errores import ErrorNegocio
 from app.servicios.reloj_sistema import RelojSistema
+from app.servicios.saldos import saldo_deudor_cliente, saldo_deudor_cliente_a_fecha
 from app.servicios.ventas import _dinero
 
 CERO = Decimal("0.00")
@@ -88,7 +89,7 @@ def preparar_pago(db: Session, tienda_id: int, cliente_id: int, hoy: date) -> Pr
     )
 
 
-def _comprobante(pago: Pago) -> Comprobante:
+def _comprobante(db: Session, pago: Pago, recien_pagado: bool = False) -> Comprobante:
     listado = pago.listado
     cliente = listado.cliente
     return Comprobante(
@@ -104,6 +105,12 @@ def _comprobante(pago: Pago) -> Comprobante:
         mora=pago.interes_moratorio_pagado,
         interes=pago.interes_comp_pagado,
         capital=pago.capital_pagado,
+        # Al reimprimir se usa el saldo de ese día, para que no cambie con pagos posteriores.
+        disponible=cliente.limite_credito - (
+            saldo_deudor_cliente(db, cliente.cliente_id, pago.fecha_pago_real.date())
+            if recien_pagado
+            else saldo_deudor_cliente_a_fecha(db, cliente.cliente_id, pago.fecha_pago_real.date())
+        ),
     )
 
 
@@ -172,10 +179,10 @@ def registrar_pago(
     registrar_auditoria(db, usuario_id, "PAGO", "pagos", pago.pago_id, ip)
     db.commit()
     db.refresh(pago)
-    return _comprobante(pago)
+    return _comprobante(db, pago, recien_pagado=True)
 
 
 def comprobante(db: Session, tienda_id: int, pago_id: int) -> Comprobante:
     pago = db.get(Pago, pago_id)
     _de_la_tienda(pago.listado.cliente if pago else None, tienda_id)
-    return _comprobante(pago)
+    return _comprobante(db, pago)

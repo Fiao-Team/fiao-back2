@@ -218,4 +218,6 @@ Estas rutas no aceptan cliente_id. El backend deriva la identidad desde la sesi�
 - GET /reportes/cuentas-por-cobrar?periodo=AAAA-MM&moneda=PEN: cuentas pendientes agrupadas por cliente; la moneda es opcional.
 - GET /reportes/clientes-en-mora?moneda=USD: clientes con listados vencidos y recargos calculados con RelojSistema.
 
+Con `formato=xlsx`, cada ruta devuelve el reporte como archivo de Excel (openpyxl): importes numéricos y un total por moneda.
+
 El backend limita los resultados a la tienda del token y reutiliza los servicios financieros existentes. La migración 0003 agrega tasas BCRP vigentes del 1 de noviembre de 2026 al 30 de abril de 2027.
