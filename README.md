@@ -211,3 +211,11 @@ y sus pruebas en `tests/api/test_tiendas.py`.
 - GET /portal/mis-condiciones: límite y condiciones de crédito.
 
 Estas rutas no aceptan cliente_id. El backend deriva la identidad desde la sesión firmada y devuelve únicamente los datos asociados a ese token.
+
+## Reportes del negocio
+
+- GET /reportes/estado-cuenta?cliente_id=…&periodo=AAAA-MM: movimientos, saldos y cuotas del cliente del negocio autenticado.
+- GET /reportes/cuentas-por-cobrar?periodo=AAAA-MM&moneda=PEN: cuentas pendientes agrupadas por cliente; la moneda es opcional.
+- GET /reportes/clientes-en-mora?moneda=USD: clientes con listados vencidos y recargos calculados con RelojSistema.
+
+El backend limita los resultados a la tienda del token y reutiliza los servicios financieros existentes. La migración 0003 agrega tasas BCRP vigentes del 1 de noviembre de 2026 al 30 de abril de 2027.
