@@ -1,11 +1,11 @@
-# =====================================================================
+# 
 # SOLO PARA DESARROLLO LOCAL
 # En el despliegue en la nube (Azure Container Apps) se utiliza únicamente
 # el Dockerfile; este archivo NO se usa en producción.
 #
 # Requiere un archivo .env local (no versionado) con:
 #   POSTGRES_PASSWORD, JWT_SECRET, ADMIN_PASSWORD_INICIAL, DEMO_PASSWORD
-# =====================================================================
+# 
 
 services:
   db:
