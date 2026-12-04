@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: fiao
+    ports:
+      - "5433:5432"
+    volumes:
+      - fiao_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fiao"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    volumes:
+      - ./app:/app/app
+      - ./scripts:/app/scripts
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/fiao
+      JWT_SECRET: ${JWT_SECRET:-fiao-dev-secret-cambia-esto-en-produccion-9876543210}
+      JWT_MINUTOS_EXPIRACION: ${JWT_MINUTOS_EXPIRACION:-480}
+      ADMIN_PASSWORD_INICIAL: ${ADMIN_PASSWORD_INICIAL:-admin1234}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
+      ZONA_HORARIA: ${ZONA_HORARIA:-America/Lima}
+      CORTE_AUTOMATICO: ${CORTE_AUTOMATICO:-true}
+      CORS_ORIGENES: ${CORS_ORIGENES:-http://localhost:4200}
+
+volumes:
+  fiao_pgdata:
