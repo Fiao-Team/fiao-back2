@@ -51,50 +51,90 @@ jobs:
             --query "properties.template.containers[0].name" \
             --output tsv)
 
+          SHORT_SHA="${GITHUB_SHA::7}"
+          REVISION_SUFFIX="r-${SHORT_SHA}-${GITHUB_RUN_NUMBER}"
+
           LATEST_REVISION=$(az containerapp update \
             --name "$CONTAINER_APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
             --container-name "$CONTAINER_NAME" \
+            --revision-suffix "$REVISION_SUFFIX" \
             --image "$ACR_LOGIN_SERVER/$IMAGE_NAME:${{ github.sha }}" \
             --query "properties.latestRevisionName" \
             --output tsv)
 
-          FQDN=$(az containerapp show \
-            --name "$CONTAINER_APP_NAME" \
-            --resource-group "$RESOURCE_GROUP" \
-            --query "properties.configuration.ingress.fqdn" \
-            --output tsv)
+          if [ -z "$LATEST_REVISION" ]; then
+            echo "Error: no se pudo obtener el nombre de la nueva revisión"
+            exit 1
+          fi
 
           echo "revision=$LATEST_REVISION" >> "$GITHUB_OUTPUT"
-          echo "fqdn=$FQDN" >> "$GITHUB_OUTPUT"
 
-      - name: Verificar nueva revisión y respuesta en /salud
+      - name: Esperar revisión Provisioned y verificar /salud en su URL
         run: |
           REVISION="${{ steps.deploy.outputs.revision }}"
-          URL="https://${{ steps.deploy.outputs.fqdn }}/salud"
-          echo "Verificando revisión $REVISION en $URL ..."
+          echo "Esperando a que la revisión $REVISION quede en estado Provisioned..."
 
-          PROVISIONING=$(az containerapp revision show \
+          PROVISIONED="false"
+          for INTENTO in $(seq 1 24); do
+            ESTADO=$(az containerapp revision show \
+              --name "$CONTAINER_APP_NAME" \
+              --resource-group "$RESOURCE_GROUP" \
+              --revision "$REVISION" \
+              --query "properties.provisioningState" \
+              --output tsv)
+
+            RUNNING=$(az containerapp revision show \
+              --name "$CONTAINER_APP_NAME" \
+              --resource-group "$RESOURCE_GROUP" \
+              --revision "$REVISION" \
+              --query "properties.runningState" \
+              --output tsv)
+
+            echo "Intento $INTENTO/24: provisioningState=$ESTADO, runningState=$RUNNING"
+
+            if [ "$ESTADO" = "Provisioned" ]; then
+              PROVISIONED="true"
+              break
+            fi
+
+            if [ "$ESTADO" = "Failed" ] || [ "$ESTADO" = "Deprovisioned" ] || [ "$RUNNING" = "Failed" ]; then
+              echo "Error: la revisión $REVISION falló (provisioningState=$ESTADO, runningState=$RUNNING)"
+              exit 1
+            fi
+
+            sleep 5
+          done
+
+          if [ "$PROVISIONED" != "true" ]; then
+            echo "Error: tiempo agotado esperando que $REVISION llegue a Provisioned"
+            exit 1
+          fi
+
+          REVISION_FQDN=$(az containerapp revision show \
             --name "$CONTAINER_APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
             --revision "$REVISION" \
-            --query "properties.provisioningState" \
+            --query "properties.fqdn" \
             --output tsv)
 
-          if [ "$PROVISIONING" != "Succeeded" ]; then
-            echo "Error: el aprovisionamiento de la revisión $REVISION quedó en '$PROVISIONING'"
+          if [ -z "$REVISION_FQDN" ]; then
+            echo "Error: la revisión $REVISION no devolvió un FQDN propio"
             exit 1
           fi
+
+          URL="https://$REVISION_FQDN/salud"
+          echo "Verificando salud de la nueva revisión en $URL ..."
 
           for INTENTO in $(seq 1 12); do
             RESPUESTA=$(curl --fail --silent --show-error --max-time 10 "$URL" || true)
             if echo "$RESPUESTA" | grep -q '"estado"[[:space:]]*:[[:space:]]*"ok"'; then
-              echo "Verificación exitosa en intento $INTENTO: $RESPUESTA"
+              echo "Verificación exitosa en intento $INTENTO ($URL): $RESPUESTA"
               exit 0
             fi
             echo "Intento $INTENTO/12 aún iniciando ('$RESPUESTA'), esperando 5s..."
             sleep 5
           done
 
-          echo "Error: la API no respondió correctamente en $URL tras actualizar a $REVISION"
+          echo "Error: la revisión $REVISION no respondió correctamente en $URL"
           exit 1
