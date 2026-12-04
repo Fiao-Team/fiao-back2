@@ -18,6 +18,7 @@ class PortalInicioDTO(BaseModel):
     porcentaje_credito_usado: int
     proximo_pago: date | None = None
     proximo_pago_monto: Decimal
+    dias_atraso: int = 0  # del listado más antiguo sin pagar (4.9)
     cuotas_pagadas: int
     cuotas_total: int
     tienda: str
@@ -97,3 +98,4 @@ class PortalPagoDTO(BaseModel):
     mora: Decimal
     interes: Decimal
     capital: Decimal
+    disponible: Decimal  # nuevo disponible a la fecha del pago (GenerarComprobante)

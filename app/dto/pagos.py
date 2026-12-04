@@ -54,3 +54,4 @@ class Comprobante(BaseModel):
     mora: Decimal
     interes: Decimal   # compensatorio del período + por atraso
     capital: Decimal
+    disponible: Decimal  # nuevo disponible = límite - saldo deudor a la fecha del pago

@@ -25,6 +25,7 @@ from app.excepciones.errores import AccesoDenegado, ErrorNegocio
 from app.servicios import clientes as servicio_clientes
 from app.servicios.listados import _resumen
 from app.servicios.reloj_sistema import RelojSistema
+from app.servicios.saldos import saldo_deudor_cliente_a_fecha
 
 CERO = Decimal("0.00")
 
@@ -100,6 +101,7 @@ def inicio(db: Session, sesion: Sesion, reloj: RelojSistema) -> PortalInicioDTO:
         porcentaje_credito_usado=max(0, min(100, porcentaje)),
         proximo_pago=estado.proximo_pago,
         proximo_pago_monto=monto_proximo,
+        dias_atraso=siguiente["dias_atraso"] if siguiente is not None else 0,
         cuotas_pagadas=sum(q.estado_cuota == EstadoCuota.PAGADA for q in cuotas),
         cuotas_total=len(cuotas),
         tienda=cliente.tienda.nombre_comercial,
@@ -288,6 +290,8 @@ def pagos(db: Session, sesion: Sesion) -> list[PortalPagoDTO]:
             mora=pago.interes_moratorio_pagado,
             interes=pago.interes_comp_pagado,
             capital=pago.capital_pagado,
+            disponible=cliente.limite_credito
+            - saldo_deudor_cliente_a_fecha(db, cliente.cliente_id, pago.fecha_pago_real.date()),
         )
         for pago in registros
     ]
