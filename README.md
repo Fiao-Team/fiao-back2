@@ -137,6 +137,8 @@ Para reproducir los juegos del informe, fija la **fecha simulada** del sistema:
 .\.venv\Scripts\python.exe -m scripts.datos_demo --sin-fecha-simulada
 ```
 
+La fecha simulada solo funciona con `FECHA_SIMULADA_HABILITADA=true` en el `.env` (tu computadora y la demo). En la versión oficial no se pone: queda en `false`, el backend rechaza cambiar la fecha, usa siempre la fecha real y el menú no muestra "Fecha del sistema".
+
 ---
 
 ## 7. Correr las pruebas

@@ -43,6 +43,7 @@ services:
       DEMO_PASSWORD: ${DEMO_PASSWORD:?Defina DEMO_PASSWORD en su archivo .env}
       ZONA_HORARIA: ${ZONA_HORARIA:-America/Lima}
       CORTE_AUTOMATICO: ${CORTE_AUTOMATICO:-true}
+      FECHA_SIMULADA_HABILITADA: ${FECHA_SIMULADA_HABILITADA:-true}
       CORS_ORIGENES: ${CORS_ORIGENES:-http://localhost:4200}
 
 volumes:

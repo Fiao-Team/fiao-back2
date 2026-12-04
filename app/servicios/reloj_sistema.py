@@ -42,6 +42,9 @@ class RelojSistema:
 
     def fecha_simulada(self) -> date | None:
         """Fecha simulada activa, o None si se usa la fecha real."""
+        # Apagada: se ignora aunque haya quedado una fecha guardada en la base.
+        if not get_settings().fecha_simulada_habilitada:
+            return None
         return self._db.scalar(select(ParametrosSistema.fecha_simulada).limit(1))
 
     def ahora_real(self) -> datetime:
