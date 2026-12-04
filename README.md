@@ -202,6 +202,16 @@ y sus pruebas en `tests/api/test_tiendas.py`.
 - Al terminar: `git push -u origin feature/nombre-del-modulo` y abre un **Pull Request hacia `develop`** en GitHub.
 - Antes de abrir el Pull Request, corre todas las pruebas y verifica que pasen.
 
+## Portal del cliente
+
+- GET /portal/inicio: resumen de crédito del cliente autenticado.
+- GET /portal/mi-cuenta?estado=TODOS: movimientos propios; también acepta PENDIENTE o PAGADO.
+- GET /portal/mis-cuotas: cronogramas propios de compras en cuotas.
+- GET /portal/mis-pagos: historial de pagos y datos de comprobantes.
+- GET /portal/mis-condiciones: límite y condiciones de crédito.
+
+Estas rutas no aceptan cliente_id. El backend deriva la identidad desde la sesión firmada y devuelve únicamente los datos asociados a ese token.
+
 ## Reportes del negocio
 
 - GET /reportes/estado-cuenta?cliente_id=…&periodo=AAAA-MM: movimientos, saldos y cuotas del cliente del negocio autenticado.

@@ -27,6 +27,7 @@ from app.controladores.listados import router as listados_router
 from app.controladores.negocio import router as negocio_router
 from app.controladores.pagos import router as pagos_router
 from app.controladores.productos import router as productos_router
+from app.controladores.portal import router as portal_router
 from app.controladores.reportes import router as reportes_router
 from app.controladores.sistema import router as sistema_router
 from app.controladores.tiendas import router as tiendas_router
@@ -53,6 +54,7 @@ app.include_router(clientes_router)
 app.include_router(ventas_router)
 app.include_router(listados_router)
 app.include_router(pagos_router)
+app.include_router(portal_router)
 app.include_router(reportes_router)
 app.include_router(sistema_router)
 

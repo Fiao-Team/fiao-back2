@@ -233,6 +233,31 @@ def test_validaciones_formulario_y_bcrp(client, db):
     assert vp_data["cumple_bcrp"] is True
 
 
+@pytest.mark.parametrize(
+    "password", [pytest.param("a" * 73, id="73-letras"), pytest.param("ñ" * 37, id="37-enes")]
+)
+def test_registrar_cliente_rechaza_clave_de_mas_de_72_bytes(client, db, password):
+    """bcrypt no acepta más de 72 bytes: antes la API respondía 500, ahora es un error del
+    formulario. 37 eñes son solo 37 caracteres, pero ocupan 74 bytes."""
+    crear_tienda(db, "dueno_clave_larga", "Bodega Clave Larga", "20202020210")
+    h = token(client, "dueno_clave_larga")
+    resp = client.post("/clientes", json=_payload_cliente(password=password), headers=h)
+    assert resp.status_code == 400
+    assert resp.json()["errores"]["password"] == (
+        "La contraseña no puede ocupar más de 72 bytes (la ñ y las tildes cuentan como 2)."
+    )
+
+
+def test_registrar_cliente_acepta_clave_de_72_bytes_con_enes(client, db):
+    crear_tienda(db, "dueno_clave_72", "Bodega Clave 72", "20202020211")
+    h = token(client, "dueno_clave_72")
+    clave = "ñ" * 36  # 72 bytes exactos
+    resp = client.post("/clientes", json=_payload_cliente(password=clave), headers=h)
+    assert resp.status_code == 201
+    login = client.post("/auth/login", json={"username": "maria_q", "password": clave})
+    assert login.status_code == 200
+
+
 def test_listado_saldo_deudor_y_baja_bloqueada_por_deuda(client, db):
     tienda = crear_tienda(db, "dueno_deuda", "Bodega Deuda", "20202020204")
     prods = crear_productos(db, tienda)

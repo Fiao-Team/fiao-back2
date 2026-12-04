@@ -13,6 +13,16 @@ import jwt
 from app.config.configuracion import get_settings
 
 _ALGORITMO = "HS256"
+MAX_BYTES_CLAVE = 72  # bcrypt no acepta claves más largas
+
+
+def clave_demasiado_larga(clave: str) -> bool:
+    """True si la clave ocupa más de 72 bytes en UTF-8, el máximo que acepta bcrypt.
+
+    Se cuentan bytes y no caracteres: la ñ y las vocales con tilde ocupan 2 bytes
+    y un emoji ocupa 4, así que 37 eñes ya son 74 bytes.
+    """
+    return len(clave.encode("utf-8")) > MAX_BYTES_CLAVE
 
 
 def hash_password(clave: str) -> str:
@@ -21,7 +31,14 @@ def hash_password(clave: str) -> str:
 
 
 def verificar_password(clave: str, password_hash: str) -> bool:
-    """True si la contraseña ingresada corresponde al hash guardado."""
+    """True si la contraseña ingresada corresponde al hash guardado.
+
+    bcrypt solo acepta hasta 72 bytes y desde la versión 5 lanza ValueError con una
+    clave más larga. Como con bcrypt 5 nunca se pudo guardar una clave así, una
+    clave más larga no coincide con ningún hash: se responde False en vez de fallar.
+    """
+    if clave_demasiado_larga(clave):
+        return False
     return bcrypt.checkpw(clave.encode("utf-8"), password_hash.encode("utf-8"))
 
 
