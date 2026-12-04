@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config.auditoria import registrar_auditoria
+from app.config.configuracion import get_settings
 from app.config.seguridad import (
     MAX_BYTES_CLAVE,
     clave_demasiado_larga,
@@ -55,6 +56,7 @@ def iniciar_sesion(db: Session, username: str, password: str, ip: str | None) ->
         nombres=usuario.nombres,
         tienda_id=sesion.tienda_id,
         cliente_id=sesion.cliente_id,
+        fecha_simulada_habilitada=get_settings().fecha_simulada_habilitada,
     )
 
 

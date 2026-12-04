@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # Corte automático cada minuto (false para apagarlo).
     corte_automatico: bool = True
 
+    # Pantalla "Fecha del sistema": true solo en la demo y en desarrollo.
+    # Apagada por defecto para que la versión oficial use siempre la fecha real.
+    fecha_simulada_habilitada: bool = False
+
     # Contraseña del usuario "admin" que crea la migración 0002 (solo se usa una vez).
     admin_password_inicial: str | None = None
 

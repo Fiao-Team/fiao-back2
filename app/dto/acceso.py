@@ -17,6 +17,7 @@ class LoginSalida(BaseModel):
     nombres: str
     tienda_id: int | None
     cliente_id: int | None
+    fecha_simulada_habilitada: bool  # el frontend muestra u oculta "Fecha del sistema"
 
 
 class CambioClaveEntrada(BaseModel):

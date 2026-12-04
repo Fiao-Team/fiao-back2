@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config.auditoria import registrar_auditoria
+from app.config.configuracion import get_settings
 from app.dto.sistema import CambioFechaResultado, FechaSistema
 from app.entidades.cobro import ListadoPago, Pago
 from app.entidades.configuracion import ParametrosSistema
@@ -41,6 +42,8 @@ def cambiar_fecha_simulada(
     ip: str | None = None,
 ) -> CambioFechaResultado:
     """Cambia la fecha simulada (None = fecha real) y genera los cortes pendientes."""
+    if not get_settings().fecha_simulada_habilitada:
+        raise ErrorNegocio(403, "La fecha simulada no está disponible en esta versión.")
     real = reloj.ahora_real()
     nuevo_hoy = nueva or real.date()
 
