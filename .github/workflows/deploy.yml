@@ -73,6 +73,7 @@ jobs:
       - name: Esperar revisión Provisioned y verificar /salud
         run: |
           REVISION="${{ steps.deploy.outputs.revision }}"
+          EXPECTED_IMAGE="${{ steps.image.outputs.full_image }}"
           echo "Esperando a que la revisión $REVISION quede lista..."
 
           LISTA="false"
@@ -91,15 +92,16 @@ jobs:
               --query "properties.runningState" \
               --output tsv)
 
-            READY_REV=$(az containerapp show \
+            ACTUAL_IMAGE=$(az containerapp revision show \
               --name "$CONTAINER_APP_NAME" \
               --resource-group "$RESOURCE_GROUP" \
-              --query "properties.latestReadyRevisionName" \
+              --revision "$REVISION" \
+              --query "properties.template.containers[0].image" \
               --output tsv)
 
-            echo "Intento $INTENTO/24: provisioningState=$ESTADO, runningState=$RUNNING, latestReady=$READY_REV"
+            echo "Intento $INTENTO/24: provisioningState=$ESTADO, runningState=$RUNNING"
 
-            if [ "$ESTADO" = "Provisioned" ] && [ "$READY_REV" = "$REVISION" ]; then
+            if [ "$ESTADO" = "Provisioned" ] && { [ "$RUNNING" = "Running" ] || [ "$RUNNING" = "RunningAtMaxScale" ]; } && [ "$ACTUAL_IMAGE" = "$EXPECTED_IMAGE" ]; then
               LISTA="true"
               break
             fi
@@ -113,7 +115,7 @@ jobs:
           done
 
           if [ "$LISTA" != "true" ]; then
-            echo "Error: tiempo agotado esperando que $REVISION quede Provisioned y activa"
+            echo "Error: tiempo agotado esperando que $REVISION quede Provisioned y Running"
             exit 1
           fi
 
@@ -124,21 +126,30 @@ jobs:
             --query "properties.fqdn" \
             --output tsv)
 
+          APP_FQDN=$(az containerapp show \
+            --name "$CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query "properties.configuration.ingress.fqdn" \
+            --output tsv)
+
           if [ -n "$REVISION_FQDN" ] && [ "$REVISION_FQDN" != "None" ]; then
-            TARGET_FQDN="$REVISION_FQDN"
+            URL="https://$REVISION_FQDN/salud"
           else
-            TARGET_FQDN=$(az containerapp show \
-              --name "$CONTAINER_APP_NAME" \
-              --resource-group "$RESOURCE_GROUP" \
-              --query "properties.configuration.ingress.fqdn" \
-              --output tsv)
+            URL="https://$APP_FQDN/salud"
           fi
 
-          URL="https://$TARGET_FQDN/salud"
           echo "Verificando salud de la nueva revisión ($REVISION) en $URL ..."
 
           for INTENTO in $(seq 1 12); do
-            RESPUESTA=$(curl --fail --silent --show-error --max-time 10 "$URL" || true)
+            set +e
+            RESPUESTA=$(curl --fail --silent --show-error --max-time 10 "$URL" 2>&1)
+            CODIGO=$?
+            set -e
+            if [ "$CODIGO" -eq 6 ] && [ -n "$APP_FQDN" ] && [ "$URL" != "https://$APP_FQDN/salud" ]; then
+              URL="https://$APP_FQDN/salud"
+              echo "FQDN de revisión sin DNS público en modo Express; probando $URL ..."
+              RESPUESTA=$(curl --fail --silent --show-error --max-time 10 "$URL" || true)
+            fi
             if echo "$RESPUESTA" | grep -q '"estado"[[:space:]]*:[[:space:]]*"ok"'; then
               echo "Verificación exitosa en intento $INTENTO ($URL): $RESPUESTA"
               exit 0
