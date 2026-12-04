@@ -25,6 +25,15 @@ def fecha_pago_de_corte(corte: date, dia_corte: int, dia_pago: int) -> date:
     return fecha_pago
 
 
+def corte_de_fecha_pago(fecha_pago: date, dia_corte: int, dia_pago: int) -> date | None:
+    """Inverso de fecha_pago_de_corte: a qué corte pertenece, por ejemplo, una cuota."""
+    meses_atras = 1 if dia_pago <= dia_corte else 0
+    corte = sumar_meses(fecha_pago, -meses_atras, dia_corte)
+    if fecha_pago_de_corte(corte, dia_corte, dia_pago) != fecha_pago:
+        return None
+    return corte
+
+
 def fecha_pago_del_ciclo(
     fecha_hora: datetime, dia_corte: int, hora_corte: time, dia_pago: int
 ) -> Ciclo:

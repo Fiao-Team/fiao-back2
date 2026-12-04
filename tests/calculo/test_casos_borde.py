@@ -5,12 +5,12 @@ from decimal import Decimal as D
 
 import pytest
 
-from app.calculo.ciclo import fecha_pago_de_corte, fecha_pago_del_ciclo
+from app.calculo.ciclo import corte_de_fecha_pago, fecha_pago_de_corte, fecha_pago_del_ciclo
 from app.calculo.cobro import estado_listado
 from app.calculo.compras import generar_cronograma
 from app.calculo.fechas import dias_entre, fecha_con_dia, sumar_meses
 from app.calculo.tasas import normalizar_tea
-from app.dominio.enums import CapitalizacionDias, EstadoListado, PeriodoDias, TipoTasa
+from app.entidades.enums import CapitalizacionDias, EstadoListado, PeriodoDias, TipoTasa
 
 
 # --- Días calendario reales (tabla del capítulo 4) ---
@@ -57,6 +57,23 @@ def test_cuotas_con_dia_30_pasan_por_febrero():
 
 
 # --- Compra justo a la hora de corte ---
+# --- Corte al que pertenece una fecha de pago ---
+@pytest.mark.parametrize("pago, dia_corte, dia_pago, corte", [
+    (date(2026, 9, 26), 20, 26, date(2026, 9, 20)),    # pago después del corte: mismo mes
+    (date(2026, 11, 10), 25, 10, date(2026, 10, 25)),  # Juego 3: el corte fue el mes anterior
+    (date(2027, 1, 10), 25, 10, date(2026, 12, 25)),   # cruza de año
+    (date(2027, 3, 5), 30, 5, date(2027, 2, 28)),      # corte 30 en febrero
+    (date(2027, 2, 28), 28, 30, date(2027, 2, 28)),    # pago 30 en febrero cae el mismo 28
+])
+def test_corte_de_fecha_pago(pago, dia_corte, dia_pago, corte):
+    assert corte_de_fecha_pago(pago, dia_corte, dia_pago) == corte
+    assert fecha_pago_de_corte(corte, dia_corte, dia_pago) == pago
+
+
+def test_fecha_que_no_es_de_pago_no_tiene_corte():
+    assert corte_de_fecha_pago(date(2026, 9, 27), 20, 26) is None
+
+
 def test_compra_justo_a_la_hora_de_corte_entra_en_ese_corte():
     c = fecha_pago_del_ciclo(datetime(2026, 9, 20, 23, 59), 20, time(23, 59), 26)
     assert c.posterior_al_corte is False
