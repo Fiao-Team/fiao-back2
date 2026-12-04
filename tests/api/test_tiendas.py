@@ -107,6 +107,26 @@ def test_registrar_tienda_valida_campos_fig4(client, admin_headers):
     assert errores["password"] == "Mínimo 8 caracteres"
 
 
+@pytest.mark.parametrize(
+    "password", [pytest.param("a" * 73, id="73-letras"), pytest.param("ñ" * 37, id="37-enes")]
+)
+def test_registrar_tienda_rechaza_clave_de_mas_de_72_bytes(client, db, admin_headers, password):
+    """bcrypt no acepta más de 72 bytes: antes la API respondía 500, ahora es un error del
+    formulario. 37 eñes son solo 37 caracteres, pero ocupan 74 bytes."""
+    r = client.post("/tiendas", json=_payload_tienda(password=password), headers=admin_headers)
+    assert r.status_code == 400
+    assert r.json()["errores"]["password"] == "Máximo 72 bytes (la ñ y las tildes cuentan como 2)"
+    assert db.scalar(select(Tienda).where(Tienda.ruc == "20456789123")) is None
+
+
+def test_registrar_tienda_acepta_clave_de_72_bytes_con_enes(client, admin_headers):
+    clave = "ñ" * 36  # 72 bytes exactos
+    r = client.post("/tiendas", json=_payload_tienda(password=clave), headers=admin_headers)
+    assert r.status_code == 201
+    login = client.post("/auth/login", json={"username": "sanjose", "password": clave})
+    assert login.status_code == 200
+
+
 def test_registrar_tienda_rechaza_duplicados_y_espacios_en_usuario(client, admin_headers):
     assert client.post("/tiendas", json=_payload_tienda(), headers=admin_headers).status_code == 201
 
