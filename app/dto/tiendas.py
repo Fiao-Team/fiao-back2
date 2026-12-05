@@ -1,6 +1,6 @@
 """DTO de tiendas (Fig. 2 a 5): datos que entran y salen de las rutas /tiendas."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.entidades.enums import Moneda
 
@@ -58,7 +58,7 @@ class TiendaCrearEntrada(BaseModel):
     password: str
     razon_social: str | None = None
     moneda_defecto: Moneda = Moneda.PEN
-    logo_url: str | None = None
+    logo_url: str | None = Field(default=None, max_length=255)
 
 
 class TiendaActualizarEntrada(BaseModel):
@@ -75,4 +75,4 @@ class TiendaActualizarEntrada(BaseModel):
     dueno_email: str
     razon_social: str | None = None
     moneda_defecto: Moneda = Moneda.PEN
-    logo_url: str | None = None
+    logo_url: str | None = Field(default=None, max_length=255)

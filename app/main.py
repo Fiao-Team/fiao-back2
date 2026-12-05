@@ -18,6 +18,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 import app.entidades.todas  # noqa: F401  (carga las 13 tablas antes de la primera consulta)
 from app.config.configuracion import get_settings
@@ -77,6 +78,13 @@ def manejar_error_negocio(_: Request, error: ErrorNegocio) -> JSONResponse:
     if error.errores:
         contenido["errores"] = error.errores
     return JSONResponse(status_code=error.estado, content=contenido)
+
+
+@app.exception_handler(DataError)
+def manejar_dato_fuera_de_rango(_: Request, error: DataError) -> JSONResponse:
+    """Un valor que no cabe en la columna (número muy grande, id fuera de rango, texto muy largo)
+    es un error de quien envía los datos, no del servidor: responde 422 en vez de 500."""
+    return JSONResponse(status_code=422, content={"detail": "Algún dato está fuera del rango permitido."})
 
 
 @app.get("/salud", tags=["sistema"])

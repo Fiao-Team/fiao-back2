@@ -2,7 +2,9 @@
 
 from datetime import date, datetime, time
 from decimal import Decimal
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.entidades.enums import (
     CapitalizacionDias,
@@ -110,18 +112,28 @@ class EstadoCuentaClienteDTO(BaseModel):
     pagos: list[PagoEstadoCuentaDTO]
 
 
+# Mismos límites que las columnas: montos decimal(12,2) y tasas decimal(10,7).
+Monto = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
+TasaPorcentaje = Annotated[Decimal, Field(max_digits=10, decimal_places=7)]
+PlazoMeses = Annotated[int, Field(le=120, description="Plazo máximo en meses (hasta 120)")]
+# Quita los espacios de los extremos antes de medir el largo.
+Nombre = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+Direccion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+Correo = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100, pattern=r"^([^\s@]+@[^\s@]+\.[^\s@]+)?$")]
+
+
 class VistaPreviaTasasEntradaDTO(BaseModel):
     """Datos para previsualizar las TEA calculadas y contrastarlas con los topes BCRP (Fig. 10-11)."""
 
     moneda: Moneda = Field(default=Moneda.PEN)
 
     tipo_tasa_comp: TipoTasa = Field(default=TipoTasa.EFECTIVA)
-    tasa_compensatoria: Decimal
+    tasa_compensatoria: TasaPorcentaje
     periodo_tasa_comp: PeriodoDias = Field(default=PeriodoDias.ANUAL)
     capitalizacion_comp: CapitalizacionDias | None = None
 
     tipo_tasa_mora: TipoTasa = Field(default=TipoTasa.EFECTIVA)
-    tasa_moratoria: Decimal
+    tasa_moratoria: TasaPorcentaje
     periodo_tasa_mora: PeriodoDias = Field(default=PeriodoDias.ANUAL)
     capitalizacion_mora: CapitalizacionDias | None = None
 
@@ -141,57 +153,57 @@ class RegistrarClienteDTO(BaseModel):
     """Datos para registrar un cliente y sus condiciones de crédito (Fig. 10 y 11)."""
 
     dni: str = Field(..., description="DNI de 8 dígitos numéricos")
-    nombres_apellidos: str = Field(..., min_length=2, max_length=80)
+    nombres_apellidos: Nombre
     telefono: str = Field(..., description="Teléfono de 9 dígitos numéricos")
-    direccion: str = Field(..., min_length=2, max_length=100)
+    direccion: Direccion
 
     moneda: Moneda = Field(default=Moneda.PEN)
-    limite_credito: Decimal
-    plazo_max_meses: int = Field(default=6)
+    limite_credito: Monto
+    plazo_max_meses: PlazoMeses = 6
 
     dia_corte: int
     hora_corte: time = Field(default=time(23, 59))
     dia_pago: int
 
     tipo_tasa_comp: TipoTasa = Field(default=TipoTasa.EFECTIVA)
-    tasa_compensatoria: Decimal
+    tasa_compensatoria: TasaPorcentaje
     periodo_tasa_comp: PeriodoDias = Field(default=PeriodoDias.ANUAL)
     capitalizacion_comp: CapitalizacionDias | None = None
 
     tipo_tasa_mora: TipoTasa = Field(default=TipoTasa.EFECTIVA)
-    tasa_moratoria: Decimal
+    tasa_moratoria: TasaPorcentaje
     periodo_tasa_mora: PeriodoDias = Field(default=PeriodoDias.ANUAL)
     capitalizacion_mora: CapitalizacionDias | None = None
 
     # Cuenta de acceso para el portal del cliente
     username: str = Field(..., min_length=3, max_length=20)
     password: str = Field(..., description="Contraseña inicial (mínimo 8 caracteres)")
-    email: str | None = Field(default=None, max_length=100)
+    email: Correo | None = None
 
 
 class ActualizarClienteDTO(BaseModel):
     """Datos para editar información de contacto y condiciones de crédito de un cliente."""
 
     dni: str = Field(..., description="DNI de 8 dígitos numéricos")
-    nombres_apellidos: str = Field(..., min_length=2, max_length=80)
+    nombres_apellidos: Nombre
     telefono: str = Field(..., description="Teléfono de 9 dígitos numéricos")
-    direccion: str = Field(..., min_length=2, max_length=100)
-    email: str | None = Field(default=None, max_length=100)
+    direccion: Direccion
+    email: Correo | None = None
 
     moneda: Moneda = Field(default=Moneda.PEN)
-    limite_credito: Decimal
-    plazo_max_meses: int
+    limite_credito: Monto
+    plazo_max_meses: PlazoMeses
 
     dia_corte: int
     hora_corte: time = Field(default=time(23, 59))
     dia_pago: int
 
     tipo_tasa_comp: TipoTasa = Field(default=TipoTasa.EFECTIVA)
-    tasa_compensatoria: Decimal
+    tasa_compensatoria: TasaPorcentaje
     periodo_tasa_comp: PeriodoDias = Field(default=PeriodoDias.ANUAL)
     capitalizacion_comp: CapitalizacionDias | None = None
 
     tipo_tasa_mora: TipoTasa = Field(default=TipoTasa.EFECTIVA)
-    tasa_moratoria: Decimal
+    tasa_moratoria: TasaPorcentaje
     periodo_tasa_mora: PeriodoDias = Field(default=PeriodoDias.ANUAL)
     capitalizacion_mora: CapitalizacionDias | None = None

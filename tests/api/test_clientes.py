@@ -443,3 +443,36 @@ def test_capitalizacion_mayor_al_periodo_y_estado_cuenta(client, db):
     assert len(ec["cuotas"]) == 3
     assert ec["pagos"] == []
     assert ec["proximo_pago"] is not None
+
+
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"limite_credito": "1e30"},
+        {"limite_credito": "500.005"},
+        {"plazo_max_meses": 40000},
+        {"tasa_compensatoria": "1e40"},
+        {"nombres_apellidos": "     "},
+        {"direccion": "   "},
+        {"email": "correo-sin-arroba"},
+    ],
+)
+def test_datos_fuera_de_rango_se_rechazan_sin_error_500(client, db, cambio):
+    crear_tienda(db, "dueno_rango", "Bodega Rango", "20111111111")
+    r = client.post("/clientes", json=_payload_cliente(**cambio), headers=token(client, "dueno_rango"))
+    assert r.status_code == 422
+
+
+def test_usuario_repetido_sin_distinguir_mayusculas(client, db):
+    crear_tienda(db, "dueno_may", "Bodega May", "20122222222")
+    cab = token(client, "dueno_may")
+    assert client.post("/clientes", json=_payload_cliente(), headers=cab).status_code == 201
+    r = client.post("/clientes", json=_payload_cliente(dni="74125897", username="MARIA_Q", email=None), headers=cab)
+    assert r.status_code == 400
+    assert r.json()["errores"]["username"] == "El nombre de usuario ya existe."
+
+
+def test_id_fuera_de_rango_da_422(client, db):
+    crear_tienda(db, "dueno_id", "Bodega Id", "20155555555")
+    r = client.get("/clientes/99999999999999999999", headers=token(client, "dueno_id"))
+    assert r.status_code == 422

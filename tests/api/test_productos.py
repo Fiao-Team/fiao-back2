@@ -171,3 +171,32 @@ def test_baja_logica_y_reactivacion_producto(client, db):
     resp_act = client.patch(f"/productos/{prod_id}/activar", headers=h)
     assert resp_act.status_code == 200
     assert resp_act.json()["estado"] == ACTIVO
+
+
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"precio_contado": "0.004"},
+        {"precio_contado": "1.005"},
+        {"precio_lista": "99999999999"},
+        {"nombre": "     "},
+    ],
+)
+def test_producto_con_datos_invalidos_da_422(client, db, cambio):
+    crear_tienda(db, "dueno_val", "Bodega Val", "20133333333")
+    datos = {"nombre": "Arroz 1kg", "precio_contado": "4.50", "precio_lista": "5.00", **cambio}
+    r = client.post("/productos", json=datos, headers=token(client, "dueno_val"))
+    assert r.status_code == 422
+
+
+def test_nombre_duplicado_sin_comodines_y_sin_distinguir_mayusculas(client, db):
+    crear_tienda(db, "dueno_com", "Bodega Com", "20144444444")
+    cab = token(client, "dueno_com")
+
+    def alta(nombre):
+        return client.post("/productos", json={"nombre": nombre, "precio_contado": "4.50", "precio_lista": "5.00"}, headers=cab)
+
+    assert alta("Arroz QA 1kg").status_code == 201
+    assert alta("Arroz QA 1k_").status_code == 201  # "_" no es comodín
+    assert alta("%%").status_code == 201  # "%" tampoco
+    assert alta("ARROZ QA 1KG").status_code == 400
