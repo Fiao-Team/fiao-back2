@@ -291,7 +291,9 @@ def pagos(db: Session, sesion: Sesion) -> list[PortalPagoDTO]:
             interes=pago.interes_comp_pagado,
             capital=pago.capital_pagado,
             disponible=cliente.limite_credito
-            - saldo_deudor_cliente_a_fecha(db, cliente.cliente_id, pago.fecha_pago_real.date()),
+            - saldo_deudor_cliente_a_fecha(
+                db, cliente.cliente_id, pago.fecha_pago_real.date(), hasta=pago.fecha_pago_real
+            ),
         )
         for pago in registros
     ]

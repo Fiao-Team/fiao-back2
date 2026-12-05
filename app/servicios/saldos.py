@@ -4,7 +4,7 @@ Solo junta los datos de las compras pendientes del cliente; la fórmula está
 en app/calculo/cobro.py (saldo_deudor) y no se repite aquí.
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -43,15 +43,20 @@ def saldo_deudor_cliente(db: Session, cliente_id: int, fecha: date) -> Decimal:
 
 
 def _componentes_saldo_a_fecha(
-    db: Session, cliente_id: int, fecha: date
+    db: Session, cliente_id: int, fecha: date, hasta: datetime | None = None
 ) -> tuple[list[Transaccion], set[int], set[int]]:
-    """Compras y pagos que ya existían al cierre, sin depender de estados actuales."""
+    """Compras y pagos que ya existían al cierre, sin depender de estados actuales.
+    Con `hasta` se cuenta solo lo ocurrido hasta ese momento exacto (no todo el día)."""
+
+    def ya_ocurrio(momento: datetime) -> bool:
+        return momento <= hasta if hasta is not None else momento.date() <= fecha
+
     transacciones = [
         transaccion
         for transaccion in db.scalars(
             select(Transaccion).where(Transaccion.cliente_id == cliente_id)
         ).all()
-        if transaccion.fecha_hora_compra.date() <= fecha
+        if ya_ocurrio(transaccion.fecha_hora_compra)
         and transaccion.estado_transaccion != EstadoTransaccion.ANULADA
     ]
     transaccion_ids = {transaccion.transaccion_id for transaccion in transacciones}
@@ -67,7 +72,7 @@ def _componentes_saldo_a_fecha(
         .where(ListadoPago.cliente_id == cliente_id)
     ).all()
     for transaccion_id, plan_id, fecha_pago_real in pagos:
-        if fecha_pago_real.date() > fecha:
+        if not ya_ocurrio(fecha_pago_real):
             continue
         if transaccion_id in transaccion_ids:
             pagos_fin_de_mes.add(transaccion_id)
@@ -76,9 +81,11 @@ def _componentes_saldo_a_fecha(
     return transacciones, pagos_fin_de_mes, planes_pagados
 
 
-def saldo_deudor_cliente_a_fecha(db: Session, cliente_id: int, fecha: date) -> Decimal:
+def saldo_deudor_cliente_a_fecha(
+    db: Session, cliente_id: int, fecha: date, hasta: datetime | None = None
+) -> Decimal:
     """Capital pendiente al cierre, aunque las compras se hayan pagado después."""
-    transacciones, pagos_fin_de_mes, planes_pagados = _componentes_saldo_a_fecha(db, cliente_id, fecha)
+    transacciones, pagos_fin_de_mes, planes_pagados = _componentes_saldo_a_fecha(db, cliente_id, fecha, hasta)
     compras_fin_de_mes = [
         transaccion.monto_capital
         for transaccion in transacciones

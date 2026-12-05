@@ -146,3 +146,29 @@ def test_otra_tienda_no_puede_cobrar_ni_ver(client, db, cab, carlos):
     assert pagar(client, otra, listado_id, "295.81").status_code == 403
     assert client.get("/pagos/clientes", headers=otra).json() == []
     assert pagar(client, cab, 999999, "1.00").status_code == 403
+
+
+def test_pago_mayor_al_total_explica_que_se_espera_el_monto_exacto(client, db, tienda, cab):
+    rosa = crear_rosa(db, tienda)
+    vender(client, db, cab, datetime(2026, 9, 15, 10, 0), rosa, [item(tienda.productos["arroz"], 1)])
+    generar_cortes_pendientes(db, datetime(2026, 9, 21, 0, 0))
+    fijar_momento(db, datetime(2026, 9, 26, 10, 0))
+    prep = preparar(client, cab, rosa).json()
+    r = pagar(client, cab, prep["listado_id"], str(D(prep["total"]) + D("5")))
+    assert r.status_code == 400
+    assert r.json()["detail"] == f"Solo se acepta el pago completo. El monto debe ser S/ {prep['total']}"
+
+
+def test_comprobante_reimpreso_no_cambia_con_una_venta_posterior_del_mismo_dia(client, db, tienda, cab):
+    """El disponible del comprobante es el del momento del pago, aunque ese mismo día haya otra compra."""
+    rosa = crear_rosa(db, tienda)
+    p = tienda.productos
+    vender(client, db, cab, datetime(2026, 9, 15, 10, 0), rosa, [item(p["arroz"], 1)])
+    generar_cortes_pendientes(db, datetime(2026, 9, 21, 0, 0))
+    fijar_momento(db, datetime(2026, 9, 26, 10, 0))
+    prep = preparar(client, cab, rosa).json()
+    pago = pagar(client, cab, prep["listado_id"], prep["total"]).json()
+
+    vender(client, db, cab, datetime(2026, 9, 26, 12, 0), rosa, [item(p["aceite"], 1)])
+    reimpreso = client.get(f"/pagos/{pago['pago_id']}", headers=cab).json()
+    assert D(reimpreso["disponible"]) == D(pago["disponible"])
