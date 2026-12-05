@@ -165,7 +165,7 @@ def _validar_datos(
             errores["username"] = "El usuario no debe contener espacios"
         elif len(username) > 20:
             errores["username"] = "Máximo 20 caracteres"
-        elif db.scalar(select(Usuario.usuario_id).where(Usuario.username == username)) is not None:
+        elif db.scalar(select(Usuario.usuario_id).where(func.lower(Usuario.username) == username.lower())) is not None:
             errores["username"] = "Usuario ya existe"
 
         if len(datos.password) < LARGO_MINIMO_CLAVE:

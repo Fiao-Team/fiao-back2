@@ -49,6 +49,14 @@ def db(engine):
 
 
 @pytest.fixture(autouse=True)
+def sin_intentos_fallidos_previos():
+    """Cada prueba empieza sin intentos de inicio de sesión fallidos acumulados."""
+    from app.servicios.acceso import _fallos_por_usuario
+
+    _fallos_por_usuario.clear()
+
+
+@pytest.fixture(autouse=True)
 def fecha_simulada_habilitada(monkeypatch):
     """Las pruebas usan la fecha simulada, como la demo; el caso apagado tiene su propia prueba."""
     monkeypatch.setattr(get_settings(), "fecha_simulada_habilitada", True)

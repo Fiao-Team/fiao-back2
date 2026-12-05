@@ -12,7 +12,7 @@ Reglas del dominio:
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.calculo.ciclo import fecha_pago_del_ciclo
@@ -537,7 +537,7 @@ def registrar_cliente(
             errores["dni"] = "DNI ya registrado en esta tienda."
 
     if "username" not in errores:
-        existe_user = db.scalar(select(Usuario).where(Usuario.username == username))
+        existe_user = db.scalar(select(Usuario).where(func.lower(Usuario.username) == username.lower()))
         if existe_user is not None:
             errores["username"] = "El nombre de usuario ya existe."
 

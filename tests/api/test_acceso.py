@@ -276,3 +276,11 @@ def test_cambiar_contrasena_igual_a_la_actual(client, datos):
 
 def test_cambiar_contrasena_sin_sesion(client, datos):
     assert cambiar(client, {}, CLAVE, "nueva-clave-123").status_code == 401
+
+
+def test_demasiados_intentos_fallidos_frenan_al_usuario(client, datos):
+    for _ in range(servicio_acceso.INTENTOS_MAXIMOS):
+        assert login(client, "rosa_t", "otra-clave").status_code == 401
+    r = login(client, "ROSA_T")  # aunque ahora la clave sea la correcta
+    assert r.status_code == 429
+    assert login(client, "donpepe_t").status_code == 200  # los demás usuarios siguen entrando

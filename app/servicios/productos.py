@@ -9,7 +9,7 @@ Reglas:
 """
 
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config.auditoria import registrar_auditoria
@@ -113,7 +113,7 @@ def registrar_producto(
     existe = db.scalar(
         select(Producto).where(
             Producto.tienda_id == sesion.tienda_id,
-            Producto.nombre.ilike(nombre_limpio),
+            func.lower(Producto.nombre) == nombre_limpio.lower(),
         )
     )
     if existe:
@@ -186,7 +186,7 @@ def actualizar_producto(
     otro = db.scalar(
         select(Producto).where(
             Producto.tienda_id == sesion.tienda_id,
-            Producto.nombre.ilike(nombre_limpio),
+            func.lower(Producto.nombre) == nombre_limpio.lower(),
             Producto.producto_id != producto_id,
         )
     )

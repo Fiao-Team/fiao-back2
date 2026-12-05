@@ -251,3 +251,9 @@ def test_dar_de_baja_y_reactivar_tienda(client, db, admin_headers):
 
     # Tienda inexistente -> 404
     assert client.get("/tiendas/999999", headers=admin_headers).status_code == 404
+
+
+def test_logo_muy_largo_se_rechaza_sin_error_500(client, db):
+    crear_usuario(db, "admin_logo", Rol.ADMIN_SISTEMA, "Admin")
+    r = client.post("/tiendas", json=_payload_tienda(logo_url="https://x.pe/" + "x" * 300), headers=token(client, "admin_logo"))
+    assert r.status_code == 422

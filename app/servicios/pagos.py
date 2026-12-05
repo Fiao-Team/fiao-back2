@@ -109,7 +109,9 @@ def _comprobante(db: Session, pago: Pago, recien_pagado: bool = False) -> Compro
         disponible=cliente.limite_credito - (
             saldo_deudor_cliente(db, cliente.cliente_id, pago.fecha_pago_real.date())
             if recien_pagado
-            else saldo_deudor_cliente_a_fecha(db, cliente.cliente_id, pago.fecha_pago_real.date())
+            else saldo_deudor_cliente_a_fecha(
+                db, cliente.cliente_id, pago.fecha_pago_real.date(), hasta=pago.fecha_pago_real
+            )
         ),
     )
 
@@ -140,9 +142,9 @@ def registrar_pago(
     atraso = _atraso(listado, ahora.date())
     total = listado.subtotal + atraso.I_C + atraso.M
     if datos.monto_pagado != total:
-        raise ErrorNegocio(
-            400, f"No se aceptan pagos parciales. El monto debe ser {_dinero(cliente.moneda, total)}"
-        )
+        # Un monto mayor o negativo no es un pago parcial: el mensaje debe decir qué se espera.
+        motivo = "No se aceptan pagos parciales" if 0 < datos.monto_pagado < total else "Solo se acepta el pago completo"
+        raise ErrorNegocio(400, f"{motivo}. El monto debe ser {_dinero(cliente.moneda, total)}")
 
     # Imputación: mora -> interés compensatorio -> capital.
     imputacion = imputar_pago(
