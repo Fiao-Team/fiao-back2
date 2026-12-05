@@ -2,6 +2,7 @@
 del cambio de contraseña. No sabe nada de HTTP; si algo falla, lanza ErrorNegocio."""
 
 import secrets
+import time
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,6 +23,19 @@ from app.excepciones.errores import ErrorNegocio
 
 LARGO_MINIMO_CLAVE = 8  # igual que en RegistrarTienda (pseudocódigo 4.3)
 
+# Freno a quien prueba claves una tras otra: tras 5 fallos seguidos con el mismo
+# usuario, ese usuario espera 5 minutos. Se guarda en memoria del servidor.
+INTENTOS_MAXIMOS = 5
+ESPERA_SEGUNDOS = 300
+_fallos_por_usuario: dict[str, list[float]] = {}
+
+
+def _fallos_recientes(username: str) -> list[float]:
+    ahora = time.monotonic()
+    recientes = [t for t in _fallos_por_usuario.get(username, []) if ahora - t < ESPERA_SEGUNDOS]
+    _fallos_por_usuario[username] = recientes
+    return recientes
+
 
 # Hash de una clave aleatoria que nadie conoce. Se calcula al cargar este módulo,
 # es decir al iniciar el servidor, y no en el primer intento con un usuario que no
@@ -31,6 +45,10 @@ _HASH_FICTICIO = hash_password(secrets.token_urlsafe(16))
 
 def iniciar_sesion(db: Session, username: str, password: str, ip: str | None) -> LoginSalida:
     """IniciarSesion: verifica usuario y contraseña, registra el LOGIN y entrega el token."""
+    clave_intentos = username.strip().lower()
+    if len(_fallos_recientes(clave_intentos)) >= INTENTOS_MAXIMOS:
+        raise ErrorNegocio(429, "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo.")
+
     usuario = db.scalar(select(Usuario).where(Usuario.username == username))
 
     # Mismo mensaje si el usuario no existe o la clave está mal:
@@ -40,7 +58,9 @@ def iniciar_sesion(db: Session, username: str, password: str, ip: str | None) ->
     hash_guardado = usuario.password_hash if usuario is not None else _HASH_FICTICIO
     clave_correcta = verificar_password(password, hash_guardado)
     if usuario is None or not clave_correcta:
+        _fallos_recientes(clave_intentos).append(time.monotonic())
         raise ErrorNegocio(401, "Usuario o contraseña incorrectos")
+    _fallos_por_usuario.pop(clave_intentos, None)
 
     motivo = motivo_cuenta_inactiva(usuario)
     if motivo:
